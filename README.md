@@ -72,6 +72,8 @@ Following a strict hackathon evaluation audit, the OfferTrust codebase underwent
 
 ## 3. High-Level Architecture Diagram
 
+> For a detailed layer breakdown, module map, and deep dive into verification and Offer Passport cryptography, see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
 ```mermaid
 graph TB
     subgraph Browser["Browser (React 18 + Vite + Tailwind CSS)"]
