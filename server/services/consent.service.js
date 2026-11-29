@@ -2,8 +2,11 @@ const { Offer } = require('../models/Offer');
 const { User } = require('../models/User');
 const { Company } = require('../models/Company');
 const { ConsentRequest } = require('../models/ConsentRequest');
+const { MS_PER_DAY } = require('../constants');
+const { isCandidateOfferOwner, isSameObjectId } = require('../utils/ownership');
 const { createNotification } = require('./notification.service');
 const { appendAuditLog } = require('./audit.service');
+const queries = require('./consent/queries');
 const AppError = require('../utils/AppError');
 
 const SHAREABLE_OFFER_FIELDS = [
@@ -20,46 +23,24 @@ const SHAREABLE_OFFER_FIELDS = [
   'verificationStatus',
 ];
 
-function isCandidateOwnerOfOffer(offer, user) {
-  return (
-    offer.candidateId &&
-    offer.candidateId.equals(user._id) &&
-    (offer.source !== 'issued' || user.emailVerified)
-  );
-}
-
 function isCandidateOwnerOfConsent(consent, user) {
-  return (
-    user.emailVerified &&
-    consent.candidateId &&
-    consent.candidateId.equals(user._id)
-  );
+  return Boolean(user.emailVerified && isSameObjectId(consent.candidateId, user._id));
 }
 
-async function syncExpiredGrants(requests) {
-  const now = new Date();
-  const expiredIds = [];
-  for (const r of requests) {
-    if (r.status === 'approved' && r.expiresAt && r.expiresAt <= now) {
-      r.status = 'expired';
-      expiredIds.push(r._id);
-    }
-  }
-  if (expiredIds.length > 0) {
-    await ConsentRequest.updateMany(
-      { _id: { $in: expiredIds } },
-      { status: 'expired' }
-    );
-  }
-  return requests;
-}
-
+/**
+ * Updates visibility and hidden fields policy on a candidate's offer.
+ *
+ * @param {Object} candidateUser - Authenticated candidate user.
+ * @param {string} offerId - Offer ID.
+ * @param {{ visibility: string, hiddenFields?: Array<string> }} policy - Privacy settings.
+ * @returns {Promise<Object>} Updated Offer JSON.
+ */
 async function updateOfferPrivacy(candidateUser, offerId, { visibility, hiddenFields }) {
   const offer = await Offer.findOne({ offerId: offerId.trim() });
   if (!offer) {
     throw new AppError('Offer not found', 404);
   }
-  if (!isCandidateOwnerOfOffer(offer, candidateUser)) {
+  if (!isCandidateOfferOwner(offer, candidateUser)) {
     throw new AppError('You can only update privacy settings on your own offers', 403);
   }
 
@@ -67,10 +48,7 @@ async function updateOfferPrivacy(candidateUser, offerId, { visibility, hiddenFi
     SHAREABLE_OFFER_FIELDS.includes(f)
   );
 
-  offer.privacy = {
-    visibility,
-    hiddenFields: sanitizedHidden,
-  };
+  offer.privacy = { visibility, hiddenFields: sanitizedHidden };
   await offer.save();
 
   await appendAuditLog({
@@ -85,53 +63,13 @@ async function updateOfferPrivacy(candidateUser, offerId, { visibility, hiddenFi
   return offer.toJSON();
 }
 
-async function searchCandidateForHr(hrUser, emailQuery) {
-  if (hrUser.role !== 'hr' || hrUser.hrApprovalStatus !== 'approved' || !hrUser.companyId) {
-    throw new AppError('Approved HR membership is required to search candidates', 403);
-  }
-
-  const email = String(emailQuery || '').toLowerCase().trim();
-  if (!email) {
-    throw new AppError('Candidate email is required', 400);
-  }
-
-  const candidate = await User.findOne({ email, role: 'candidate', emailVerified: true })
-    .select('name email emailVerified')
-    .lean();
-
-  const offers = candidate
-    ? await Offer.find({
-        candidateId: candidate._id,
-        'privacy.visibility': { $ne: 'private' },
-      })
-        .select('offerId verificationStatus source privacy.visibility')
-        .sort({ createdAt: -1 })
-        .lean()
-    : [];
-
-  if (!candidate && offers.length === 0) {
-    return {
-      found: false,
-      candidate: null,
-      offers: [],
-    };
-  }
-
-  // Only expose Offer ID and verification status — never company, role, or salary
-  return {
-    found: true,
-    candidate: candidate
-      ? { name: candidate.name, email: candidate.email }
-      : { name: '', email },
-    offers: offers.map((o) => ({
-      offerId: o.offerId,
-      verificationStatus: o.verificationStatus,
-      source: o.source,
-      visibility: o.privacy?.visibility || 'restricted',
-    })),
-  };
-}
-
+/**
+ * Creates a field-level consent access request from an approved HR user to a candidate.
+ *
+ * @param {Object} hrUser - Authenticated approved HR user.
+ * @param {Object} input - Request details (candidateEmail, offerId, purpose, requestedFields, expiresInDays).
+ * @returns {Promise<Object>} Created ConsentRequest JSON.
+ */
 async function createConsentRequest(
   hrUser,
   { candidateEmail, offerId, purpose, requestedFields, expiresInDays = 14 }
@@ -163,7 +101,7 @@ async function createConsentRequest(
   }
 
   const days = Math.min(90, Math.max(1, Number(expiresInDays) || 14));
-  const expiresAt = new Date(Date.now() + days * 86400000);
+  const expiresAt = new Date(Date.now() + days * MS_PER_DAY);
 
   const candidateUser = await User.findOne({
     email: cleanEmail,
@@ -211,16 +149,14 @@ async function createConsentRequest(
   return reqDoc.toJSON();
 }
 
-async function listCandidateConsentRequests(candidateUser) {
-  if (!candidateUser.emailVerified) return [];
-  const list = await ConsentRequest.find({ candidateId: candidateUser._id }).sort({
-    createdAt: -1,
-  });
-
-  await syncExpiredGrants(list);
-  return list.map((r) => r.toJSON());
-}
-
+/**
+ * Approves (with selective field list) or denies a pending consent request as the owning candidate.
+ *
+ * @param {Object} candidateUser - Authenticated candidate user.
+ * @param {string} requestId - ConsentRequest ObjectId.
+ * @param {Object} input - Decision payload (`approve`/`deny`, `approvedFields`, `expiresInDays`, `decisionNote`).
+ * @returns {Promise<Object>} Updated ConsentRequest JSON.
+ */
 async function decideConsentRequest(
   candidateUser,
   requestId,
@@ -251,7 +187,7 @@ async function decideConsentRequest(
     reqDoc.approvedFields = allowed;
     if (expiresInDays) {
       const days = Math.min(90, Math.max(1, Number(expiresInDays)));
-      reqDoc.expiresAt = new Date(Date.now() + days * 86400000);
+      reqDoc.expiresAt = new Date(Date.now() + days * MS_PER_DAY);
     }
   } else {
     reqDoc.status = 'denied';
@@ -277,15 +213,19 @@ async function decideConsentRequest(
     entityType: 'ConsentRequest',
     entityId: reqDoc._id.toString(),
     companyId: reqDoc.requesterCompanyId,
-    metadata: {
-      offerId: reqDoc.offerId,
-      approvedFields: reqDoc.approvedFields,
-    },
+    metadata: { offerId: reqDoc.offerId, approvedFields: reqDoc.approvedFields },
   });
 
   return reqDoc.toJSON();
 }
 
+/**
+ * Immediately revokes an active approved consent grant.
+ *
+ * @param {Object} candidateUser - Authenticated candidate user.
+ * @param {string} requestId - ConsentRequest ObjectId.
+ * @returns {Promise<Object>} Revoked ConsentRequest JSON.
+ */
 async function revokeConsentRequest(candidateUser, requestId) {
   const reqDoc = await ConsentRequest.findById(requestId);
   if (!reqDoc) {
@@ -326,23 +266,13 @@ async function revokeConsentRequest(candidateUser, requestId) {
   return reqDoc.toJSON();
 }
 
-async function listHrConsentRequests(hrUser) {
-  const list = await ConsentRequest.find({ requesterHrId: hrUser._id }).sort({
-    createdAt: -1,
-  });
-  await syncExpiredGrants(list);
-  return list.map((r) => r.toJSON());
-}
-
-async function getConsentedOfferDataForHr(hrUser, requestId) {
-  const reqDoc = await ConsentRequest.findById(requestId);
+async function assertGrantActiveForHr(reqDoc, hrUser) {
   if (!reqDoc) {
     throw new AppError('Consent request not found', 404);
   }
-  if (!reqDoc.requesterHrId.equals(hrUser._id)) {
+  if (!isSameObjectId(reqDoc.requesterHrId, hrUser._id)) {
     throw new AppError('You do not own this consent request', 403);
   }
-
   if (reqDoc.status === 'revoked') {
     throw new AppError('Access was revoked by the candidate', 403);
   }
@@ -359,12 +289,23 @@ async function getConsentedOfferDataForHr(hrUser, requestId) {
     }
     throw new AppError('Consent grant has expired', 403);
   }
+}
+
+/**
+ * Returns consented, field-masked offer data to the requesting HR user.
+ *
+ * @param {Object} hrUser - Authenticated HR user.
+ * @param {string} requestId - ConsentRequest ObjectId.
+ * @returns {Promise<{ consent: Object, offerData: Object, maskedFields: Array<string> }>}
+ */
+async function getConsentedOfferDataForHr(hrUser, requestId) {
+  const reqDoc = await ConsentRequest.findById(requestId);
+  await assertGrantActiveForHr(reqDoc, hrUser);
 
   const offer = await Offer.findById(reqDoc.offerObjectId).lean();
   if (!offer) {
     throw new AppError('Associated offer not found', 404);
   }
-
   if (offer.privacy?.visibility === 'private') {
     throw new AppError('Candidate set this offer to private', 403);
   }
@@ -411,11 +352,9 @@ async function getConsentedOfferDataForHr(hrUser, requestId) {
 module.exports = {
   SHAREABLE_OFFER_FIELDS,
   updateOfferPrivacy,
-  searchCandidateForHr,
   createConsentRequest,
-  listCandidateConsentRequests,
   decideConsentRequest,
   revokeConsentRequest,
-  listHrConsentRequests,
   getConsentedOfferDataForHr,
+  ...queries,
 };
