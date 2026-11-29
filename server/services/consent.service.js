@@ -63,6 +63,12 @@ async function updateOfferPrivacy(candidateUser, offerId, { visibility, hiddenFi
   return offer.toJSON();
 }
 
+function assertApprovedHrForConsent(hrUser) {
+  if (hrUser.role !== 'hr' || hrUser.hrApprovalStatus !== 'approved' || !hrUser.companyId) {
+    throw new AppError('Approved HR membership is required to request consent', 403);
+  }
+}
+
 /**
  * Creates a field-level consent access request from an approved HR user to a candidate.
  *
@@ -74,9 +80,7 @@ async function createConsentRequest(
   hrUser,
   { candidateEmail, offerId, purpose, requestedFields, expiresInDays = 14 }
 ) {
-  if (hrUser.role !== 'hr' || hrUser.hrApprovalStatus !== 'approved' || !hrUser.companyId) {
-    throw new AppError('Approved HR membership is required to request consent', 403);
-  }
+  assertApprovedHrForConsent(hrUser);
 
   const company = await Company.findById(hrUser.companyId);
   if (!company) {

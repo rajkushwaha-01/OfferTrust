@@ -10,13 +10,25 @@ const {
 const { parsePagination } = require('../../utils/pagination');
 const AppError = require('../../utils/AppError');
 
+function buildCompanyOfferFilter(companyId, status, search) {
+  const baseFilter = { companyId, source: 'issued' };
+  const queryFilter = { ...baseFilter };
+  if (status && status !== 'all') queryFilter.status = status;
+  if (search.trim()) {
+    const regex = new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    queryFilter.$or = [
+      { offerId: regex },
+      { candidateEmail: regex },
+      { candidateName: regex },
+      { jobRole: regex },
+      { location: regex },
+    ];
+  }
+  return { baseFilter, queryFilter };
+}
+
 /**
  * Lists officially issued offers for the authenticated HR or Company Admin's company.
- *
- * @param {Object} user - Authenticated `hr` or `company_admin` user.
- * @param {Object} [filters] - Optional status, search, page, and limit filters.
- * @returns {Promise<{ offers: Array<Object>, counts: Object, total?: number, page?: number, limit?: number }>}
- * @throws {AppError} 403 if HR account is not approved.
  */
 async function listCompanyOffers(user, { status = 'all', search = '', page = 1, limit = 50 } = {}) {
   if (!user.companyId) {
@@ -31,23 +43,7 @@ async function listCompanyOffers(user, { status = 'all', search = '', page = 1, 
   }
 
   const { page: safePage, limit: safeLimit, skip } = parsePagination({ page, limit }, { limit: 50 });
-  const baseFilter = { companyId: user.companyId, source: 'issued' };
-  const queryFilter = { ...baseFilter };
-
-  if (status && status !== 'all') {
-    queryFilter.status = status;
-  }
-
-  if (search.trim()) {
-    const regex = new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-    queryFilter.$or = [
-      { offerId: regex },
-      { candidateEmail: regex },
-      { candidateName: regex },
-      { jobRole: regex },
-      { location: regex },
-    ];
-  }
+  const { baseFilter, queryFilter } = buildCompanyOfferFilter(user.companyId, status, search);
 
   const [offers, statusGroups, total] = await Promise.all([
     Offer.find(queryFilter).sort({ createdAt: -1 }).skip(skip).limit(safeLimit),
@@ -75,13 +71,17 @@ async function listCompanyOffers(user, { status = 'all', search = '', page = 1, 
   };
 }
 
+async function canAccessOfferPdf(offer, user) {
+  if (user.role === 'platform_admin') return true;
+  if (user.role === 'candidate' && isCandidateOfferOwner(offer, user)) return true;
+  if ((user.role === 'company_admin' || user.role === 'hr') && isCompanyOfferStaff(offer, user)) {
+    return true;
+  }
+  return Boolean(await VerificationReport.exists({ offerId: offer.offerId, uploadedBy: user._id }));
+}
+
 /**
  * Resolves the stored PDF path for an offer after verifying strict ownership/role access.
- *
- * @param {string} offerId - Target Offer ID.
- * @param {Object} user - Authenticated requesting user.
- * @returns {Promise<{ filePath: string, originalName: string, mimeType: string }>}
- * @throws {AppError} 403 when unauthorized or 404 when offer/file is missing.
  */
 async function getAuthorizedOfferPdf(offerId, user) {
   const offer = await Offer.findOne({ offerId: offerId.trim() });
@@ -89,16 +89,7 @@ async function getAuthorizedOfferPdf(offerId, user) {
     throw new AppError('Offer document not found', 404);
   }
 
-  const isPlatformAdmin = user.role === 'platform_admin';
-  const isCandidateOwner = user.role === 'candidate' && isCandidateOfferOwner(offer, user);
-  const isCompanyStaff =
-    (user.role === 'company_admin' || user.role === 'hr') && isCompanyOfferStaff(offer, user);
-  const isUploader = await VerificationReport.exists({
-    offerId: offer.offerId,
-    uploadedBy: user._id,
-  });
-
-  if (!isPlatformAdmin && !isCandidateOwner && !isCompanyStaff && !isUploader) {
+  if (!(await canAccessOfferPdf(offer, user))) {
     throw new AppError('You are not authorized to access this offer PDF', 403);
   }
 

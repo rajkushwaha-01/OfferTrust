@@ -31,6 +31,17 @@ function computeAuditHash({
   return sha256Text(canonical);
 }
 
+function isSequenceCollision(error) {
+  return (
+    error?.code === 11000 &&
+    (error.keyPattern?.sequence === 1 ||
+      Object.prototype.hasOwnProperty.call(error.keyValue || {}, 'sequence'))
+  );
+}
+
+/**
+ * Appends a hash-chained audit entry using optimistic sequence allocation.
+ */
 async function appendAuditLog({
   actorId = null,
   actorRole = 'system',
@@ -46,7 +57,6 @@ async function appendAuditLog({
     const sequence = latest ? latest.sequence + 1 : 1;
     const previousHash = latest ? latest.currentHash : GENESIS_HASH;
     const timestamp = new Date();
-
     const currentHash = computeAuditHash({
       sequence,
       actorId,
@@ -75,12 +85,7 @@ async function appendAuditLog({
         currentHash,
       });
     } catch (error) {
-      const sequenceCollision =
-        error?.code === 11000 &&
-        (error.keyPattern?.sequence === 1 ||
-          Object.prototype.hasOwnProperty.call(error.keyValue || {}, 'sequence'));
-      if (!sequenceCollision) throw error;
-      if (attempt === 99) throw error;
+      if (!isSequenceCollision(error) || attempt === 99) throw error;
       await new Promise((resolve) => setTimeout(resolve, Math.min(attempt + 1, 20)));
     }
   }
@@ -135,6 +140,17 @@ async function verifyAuditChainIntegrity() {
   };
 }
 
+function buildAuditScopeFilter(user) {
+  if (user.role === 'platform_admin') return {};
+  if (user.role === 'company_admin' && user.companyId) {
+    return { $or: [{ companyId: user.companyId }, { actorId: user._id }] };
+  }
+  return { actorId: user._id };
+}
+
+/**
+ * Lists role-scoped audit log entries with optional action, entityType, and search filters.
+ */
 async function listAuditLogs({
   user,
   action = '',
@@ -142,33 +158,13 @@ async function listAuditLogs({
   search = '',
   limit = 100,
 }) {
-  const filter = {};
+  const filter = buildAuditScopeFilter(user);
 
-  if (user.role === 'company_admin') {
-    if (user.companyId) {
-      filter.$or = [{ companyId: user.companyId }, { actorId: user._id }];
-    } else {
-      filter.actorId = user._id;
-    }
-  } else if (user.role !== 'platform_admin') {
-    filter.actorId = user._id;
-  }
-
-  if (action && action !== 'all') {
-    filter.action = action;
-  }
-  if (entityType && entityType !== 'all') {
-    filter.entityType = entityType;
-  }
+  if (action && action !== 'all') filter.action = action;
+  if (entityType && entityType !== 'all') filter.entityType = entityType;
   if (search && search.trim()) {
-    const regex = new RegExp(
-      search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
-      'i'
-    );
-    filter.$and = filter.$and || [];
-    filter.$and.push({
-      $or: [{ entityId: regex }, { action: regex }, { currentHash: regex }],
-    });
+    const regex = new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    filter.$and = [{ $or: [{ entityId: regex }, { action: regex }, { currentHash: regex }] }];
   }
 
   const safeLimit = Math.min(200, Math.max(1, Number(limit) || 100));

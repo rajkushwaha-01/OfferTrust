@@ -61,14 +61,46 @@ function validateAndParseOfferPayload(payload) {
   return { ctc, fixedSalary, variableSalary, joiningDate, expiryDate };
 }
 
+async function recordOfferIssuanceEffects({ offer, company, hrUser, candidateUser, candidateEmail, docMeta, ctc }) {
+  await buildAndStorePassport(offer, company);
+  await createNotification({
+    recipientId: candidateUser ? candidateUser._id : null,
+    recipientEmail: candidateEmail,
+    type: 'offer_issued',
+    title: `New official offer from ${company.name}`,
+    message: `You have received an official offer (${offer.offerId}) for ${offer.jobRole} at ${company.name}.`,
+    entityType: 'Offer',
+    entityId: offer.offerId,
+  });
+  await appendAuditLog({
+    actorId: hrUser._id,
+    actorRole: hrUser.role,
+    action: 'OFFER_ISSUED',
+    entityType: 'Offer',
+    entityId: offer.offerId,
+    companyId: company._id,
+    metadata: {
+      companyName: company.name,
+      jobRole: offer.jobRole,
+      sha256Hash: docMeta.sha256Hash,
+    },
+  });
+  return detectOfferDuplicates({
+    excludeOfferId: offer.offerId,
+    fileHash: docMeta.sha256Hash,
+    claimedOfferId: offer.offerId,
+    candidateEmail,
+    candidateName: offer.candidateName,
+    companyName: company.name,
+    jobRole: offer.jobRole,
+    ctc,
+    viewerUser: hrUser,
+  });
+}
+
 /**
  * Issues an official QR-enabled PDF offer with SHA-256 digest, Offer Passport,
  * candidate notification, and audit log entry.
- *
- * @param {Object} hrUser - Approved HR issuer.
- * @param {Object} company - Verified issuing company.
- * @param {Object} payload - Offer compensation, role, and dates payload.
- * @returns {Promise<{ offer: Object, duplicateWarnings: Array<Object> }>}
  */
 async function issueOfficialOffer(hrUser, company, payload) {
   const { ctc, fixedSalary, variableSalary, joiningDate, expiryDate } =
@@ -83,8 +115,7 @@ async function issueOfficialOffer(hrUser, company, payload) {
 
   const offerId = await generateUniqueOfferId();
   const issueDate = new Date();
-  const baseUrl = env.PUBLIC_APP_URL.replace(/\/+$/, '');
-  const qrPayloadUrl = `${baseUrl}/verify/${offerId}`;
+  const qrPayloadUrl = `${env.PUBLIC_APP_URL.replace(/\/+$/, '')}/verify/${offerId}`;
   const candidateName = payload.candidateName?.trim() || candidateUser?.name || '';
 
   const docMeta = await generateOfficialOfferPdf({
@@ -143,45 +174,36 @@ async function issueOfficialOffer(hrUser, company, payload) {
     qrPayloadUrl,
   });
 
-  await buildAndStorePassport(offer, company);
-
-  await createNotification({
-    recipientId: candidateUser ? candidateUser._id : null,
-    recipientEmail: candidateEmail,
-    type: 'offer_issued',
-    title: `New official offer from ${company.name}`,
-    message: `You have received an official offer (${offer.offerId}) for ${offer.jobRole} at ${company.name}.`,
-    entityType: 'Offer',
-    entityId: offer.offerId,
-  });
-
-  await appendAuditLog({
-    actorId: hrUser._id,
-    actorRole: hrUser.role,
-    action: 'OFFER_ISSUED',
-    entityType: 'Offer',
-    entityId: offer.offerId,
-    companyId: company._id,
-    metadata: {
-      companyName: company.name,
-      jobRole: offer.jobRole,
-      sha256Hash: docMeta.sha256Hash,
-    },
-  });
-
-  const duplicateWarnings = await detectOfferDuplicates({
-    excludeOfferId: offer.offerId,
-    fileHash: docMeta.sha256Hash,
-    claimedOfferId: offer.offerId,
+  const duplicateWarnings = await recordOfferIssuanceEffects({
+    offer,
+    company,
+    hrUser,
+    candidateUser,
     candidateEmail,
-    candidateName: offer.candidateName,
-    companyName: company.name,
-    jobRole: offer.jobRole,
+    docMeta,
     ctc,
-    viewerUser: hrUser,
   });
-
   return { offer: offer.toJSON(), duplicateWarnings };
+}
+
+function validateCompanyTransition(offer, actorUser, prevStatus, nextStatus) {
+  if (actorUser.role === 'hr' && actorUser.hrApprovalStatus !== 'approved') {
+    throw new AppError('HR approval is required to manage offer statuses', 403);
+  }
+  if (!isCompanyOfferStaff(offer, actorUser)) {
+    throw new AppError('You can only update offers belonging to your company', 403);
+  }
+  if (offer.source !== 'issued') {
+    throw new AppError('Company teams can only manage officially issued offers', 403);
+  }
+  const allowed = COMPANY_TRANSITIONS[prevStatus] || [];
+  if (!allowed.includes(nextStatus)) {
+    throw new AppError(
+      `Company teams cannot transition an offer from ${prevStatus} to ${nextStatus}`,
+      400
+    );
+  }
+  return prevStatus;
 }
 
 function validateStatusTransition(offer, actorUser, nextStatus) {
@@ -205,23 +227,7 @@ function validateStatusTransition(offer, actorUser, nextStatus) {
   }
 
   if (actorUser.role === 'hr' || actorUser.role === 'company_admin') {
-    if (actorUser.role === 'hr' && actorUser.hrApprovalStatus !== 'approved') {
-      throw new AppError('HR approval is required to manage offer statuses', 403);
-    }
-    if (!isCompanyOfferStaff(offer, actorUser)) {
-      throw new AppError('You can only update offers belonging to your company', 403);
-    }
-    if (offer.source !== 'issued') {
-      throw new AppError('Company teams can only manage officially issued offers', 403);
-    }
-    const allowed = COMPANY_TRANSITIONS[prevStatus] || [];
-    if (!allowed.includes(nextStatus)) {
-      throw new AppError(
-        `Company teams cannot transition an offer from ${prevStatus} to ${nextStatus}`,
-        400
-      );
-    }
-    return prevStatus;
+    return validateCompanyTransition(offer, actorUser, prevStatus, nextStatus);
   }
 
   throw new AppError('Unauthorized role for offer status update', 403);

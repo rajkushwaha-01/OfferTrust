@@ -63,6 +63,16 @@ async function assertTrustedHrIfNeeded(user) {
   return true;
 }
 
+function isAuthorizedReportViewer({ offer, report, user, hrCompanyTrusted }) {
+  if (user.role === 'platform_admin') return true;
+  if (user.role === 'candidate') return isCandidateOfferOwner(offer, user);
+  if ((user.role === 'hr' || user.role === 'company_admin') && isCompanyOfferStaff(offer, user)) {
+    return true;
+  }
+  if (!report || !isSameObjectId(report.uploadedBy, user._id)) return false;
+  return user.role !== 'hr' || (hrCompanyTrusted && isSameObjectId(offer.companyId, user.companyId));
+}
+
 /**
  * Retrieves an offer, its latest verification report, and live duplicate findings
  * after verifying strict role and ownership authorization.
@@ -84,17 +94,7 @@ async function getOfferAndReport(offerId, user) {
     createdAt: -1,
   });
 
-  const isCandidateOwner = user.role === 'candidate' && isCandidateOfferOwner(offer, user);
-  const isCompanyOwner =
-    (user.role === 'hr' || user.role === 'company_admin') &&
-    isCompanyOfferStaff(offer, user);
-  const isPlatformAdmin = user.role === 'platform_admin';
-  const isUploader =
-    Boolean(report) &&
-    isSameObjectId(report.uploadedBy, user._id) &&
-    (user.role !== 'hr' || (hrCompanyTrusted && isSameObjectId(offer.companyId, user.companyId)));
-
-  if (!isCandidateOwner && !isCompanyOwner && !isPlatformAdmin && !isUploader) {
+  if (!isAuthorizedReportViewer({ offer, report, user, hrCompanyTrusted })) {
     throw new AppError('You are not authorized to view this verification report', 403);
   }
 

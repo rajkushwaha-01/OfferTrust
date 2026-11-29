@@ -241,35 +241,38 @@ function canonicalizePresentation(value) {
   return value;
 }
 
-/**
- * Records a public verification attempt in the audit trail and checks proof status.
- *
- * @param {string} presentationId - Presentation identifier.
- * @param {Object} submittedPresentation - Submitted proof JSON.
- * @param {boolean} valid - Client-reported signature verification outcome.
- * @param {string} reason - Client-reported reason.
- * @returns {Promise<{ active: boolean, reason: string }>} Server-checked liveness status.
- */
-async function recordVerificationAttempt(presentationId, submittedPresentation, valid, reason) {
-  const record = await PassportPresentation.findOne({ presentationId }).select('+payload');
+function evaluateStoredProofStatus(record, submittedPresentation) {
+  if (!record) return { active: false, proofMatchesStored: false, reason: 'Presentation not found' };
+  if (record.revokedAt) {
+    return { active: false, proofMatchesStored: false, reason: 'Presentation revoked' };
+  }
+  if (record.expiresAt <= new Date()) {
+    return { active: false, proofMatchesStored: false, reason: 'Presentation expired' };
+  }
   const proofMatchesStored = Boolean(
-    record &&
-      submittedPresentation &&
+    submittedPresentation &&
       JSON.stringify(canonicalizePresentation(submittedPresentation)) ===
         JSON.stringify(canonicalizePresentation(record.payload))
   );
-  const expired = record ? record.expiresAt <= new Date() : false;
-  const revoked = Boolean(record?.revokedAt);
-  const active = Boolean(record && proofMatchesStored && !expired && !revoked);
-  const inactiveReason = !record
-    ? 'Presentation not found'
-    : revoked
-      ? 'Presentation revoked'
-      : expired
-        ? 'Presentation expired'
-        : !proofMatchesStored
-          ? 'Submitted presentation does not match the stored proof'
-          : '';
+  if (!proofMatchesStored) {
+    return {
+      active: false,
+      proofMatchesStored: false,
+      reason: 'Submitted presentation does not match the stored proof',
+    };
+  }
+  return { active: true, proofMatchesStored: true, reason: '' };
+}
+
+/**
+ * Records a public verification attempt in the audit trail and checks proof status.
+ */
+async function recordVerificationAttempt(presentationId, submittedPresentation, valid, reason) {
+  const record = await PassportPresentation.findOne({ presentationId }).select('+payload');
+  const { active, proofMatchesStored, reason: inactiveReason } = evaluateStoredProofStatus(
+    record,
+    submittedPresentation
+  );
   await appendAuditLog({
     actorRole: 'public_verifier',
     action: 'PASSPORT_VERIFICATION_ATTEMPT',

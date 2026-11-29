@@ -275,49 +275,46 @@ function verifyPresentationClaims(presentation, commitments) {
   return { valid: true, reason: '' };
 }
 
-/**
- * Verifies a selective-disclosure presentation's signatures, expiry, and claim commitments.
- *
- * @param {Object} presentation - Submitted presentation object.
- * @param {string} publicKey - Base64url-encoded Ed25519 public key.
- * @param {Date} [now=new Date()] - Reference time for expiry checks.
- * @returns {{ valid: boolean, reason: string }} Verification outcome.
- */
-function verifyPresentationProof(presentation, publicKey, now = new Date()) {
+function verifyPresentationEnvelope(presentation, publicKey, now) {
   if (!presentation || !Array.isArray(presentation.commitments)) {
-    return { valid: false, reason: 'Presentation format is invalid' };
+    return 'Presentation format is invalid';
   }
   if (typeof presentation.presentationId !== 'string' || !presentation.presentationId) {
-    return { valid: false, reason: 'Presentation ID is missing' };
+    return 'Presentation ID is missing';
   }
   if (!presentation.expiresAt || new Date(presentation.expiresAt) <= now) {
-    return { valid: false, reason: 'Presentation expired' };
+    return 'Presentation expired';
   }
   if (!presentation.passportExpiresAt || new Date(presentation.passportExpiresAt) <= now) {
-    return { valid: false, reason: 'Offer passport expired' };
+    return 'Offer passport expired';
   }
-  if (
-    !verifySignature({
-      offerId: presentation.offerId,
-      expiresAt: presentation.passportExpiresAt,
-      commitments: presentation.commitments,
-      signature: presentation.passportSignature,
-      publicKey,
-    })
-  ) {
-    return { valid: false, reason: 'Offer passport signature is invalid' };
-  }
-  if (
-    !verifySignature({
-      offerId: presentation.offerId,
-      expiresAt: presentation.expiresAt,
-      commitments: presentation.commitments,
-      presentationId: presentation.presentationId,
-      signature: presentation.signature,
-      publicKey,
-    })
-  ) {
-    return { valid: false, reason: 'Presentation signature is invalid' };
+  const passportSigOk = verifySignature({
+    offerId: presentation.offerId,
+    expiresAt: presentation.passportExpiresAt,
+    commitments: presentation.commitments,
+    signature: presentation.passportSignature,
+    publicKey,
+  });
+  if (!passportSigOk) return 'Offer passport signature is invalid';
+
+  const presSigOk = verifySignature({
+    offerId: presentation.offerId,
+    expiresAt: presentation.expiresAt,
+    commitments: presentation.commitments,
+    presentationId: presentation.presentationId,
+    signature: presentation.signature,
+    publicKey,
+  });
+  return presSigOk ? '' : 'Presentation signature is invalid';
+}
+
+/**
+ * Verifies a selective-disclosure presentation's signatures, expiry, and claim commitments.
+ */
+function verifyPresentationProof(presentation, publicKey, now = new Date()) {
+  const envelopeError = verifyPresentationEnvelope(presentation, publicKey, now);
+  if (envelopeError) {
+    return { valid: false, reason: envelopeError };
   }
 
   const commitments = new Map();

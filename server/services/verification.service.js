@@ -39,111 +39,124 @@ async function resolveMatchedCompany(extracted) {
   return { matchedCompany: null, hrDomain };
 }
 
-async function handleFallbackUpload({
-  user,
-  file,
-  fileHash,
-  exactHashOffer,
-  geminiResult,
-  uploadRecordId,
-  manualOfferId,
-  options,
-}) {
-  const fallbackStatus = exactHashOffer ? 'Verified' : 'Pending Verification';
-  const fallbackScore = exactHashOffer ? 0 : 50;
-  const fallbackRisk = exactHashOffer ? 'Low' : 'Medium';
+function buildDocMeta(file, fileHash) {
+  return {
+    originalName: file.originalname,
+    storedName: file.filename,
+    mimeType: file.mimetype,
+    size: file.size,
+    sha256Hash: fileHash,
+    generatedAt: new Date(),
+  };
+}
 
-  const signals = [
-    exactHashOffer
-      ? {
-          code: 'HASH_MATCH',
-          label: 'Document Hash Match',
-          severity: 'pass',
-          points: 0,
-          detail: `Exact SHA-256 match with official OfferTrust offer ${exactHashOffer.offerId} (${exactHashOffer.companyName}).`,
-        }
-      : {
-          code: 'AI_FALLBACK',
-          label: 'AI Analysis Unavailable',
-          severity: 'warning',
-          points: 50,
-          detail:
-            geminiResult.error ||
-            'Gemini extraction could not be completed; marked Pending Verification for manual review.',
-        },
-  ];
+function buildFallbackSignal(exactHashOffer, geminiResult) {
+  if (exactHashOffer) {
+    return {
+      code: 'HASH_MATCH',
+      label: 'Document Hash Match',
+      severity: 'pass',
+      points: 0,
+      detail: `Exact SHA-256 match with official OfferTrust offer ${exactHashOffer.offerId} (${exactHashOffer.companyName}).`,
+    };
+  }
+  return {
+    code: 'AI_FALLBACK',
+    label: 'AI Analysis Unavailable',
+    severity: 'warning',
+    points: 50,
+    detail:
+      geminiResult.error ||
+      'Gemini extraction could not be completed; marked Pending Verification for manual review.',
+  };
+}
 
+function buildFallbackOfferDefaults(exactHashOffer, options) {
+  const base = exactHashOffer || {};
+  return {
+    companyId: base.companyId ?? null,
+    companyName: pickField(base.companyName, options.companyHint, 'Pending Extraction'),
+    officialDomain: base.officialDomain ?? '',
+    jobRole: base.jobRole ?? 'Pending Extraction',
+    location: base.location ?? 'Pending Extraction',
+    ctc: base.ctc ?? 0,
+    fixedSalary: base.fixedSalary ?? 0,
+    variableSalary: base.variableSalary ?? 0,
+    joiningDate: base.joiningDate ?? new Date(),
+    expiryDate: base.expiryDate ?? new Date(Date.now() + 30 * MS_PER_DAY),
+  };
+}
+
+function buildFallbackOfferFields({ user, file, fileHash, exactHashOffer, uploadRecordId, options }) {
+  const isCandidate = user.role === 'candidate';
+  return {
+    offerId: uploadRecordId,
+    source: 'uploaded',
+    ...buildFallbackOfferDefaults(exactHashOffer, options),
+    candidateId: isCandidate ? user._id : null,
+    candidateEmail: user.email.toLowerCase(),
+    candidateName: isCandidate ? user.name : '',
+    verificationStatus: exactHashOffer ? 'Verified' : 'Pending Verification',
+    document: buildDocMeta(file, fileHash),
+  };
+}
+
+function buildFallbackReportFields({ offer, user, fileHash, exactHashOffer, geminiResult, manualOfferId, duplicates }) {
+  const base = exactHashOffer || {};
+  const fallbackStatus = offer.verificationStatus;
+  return {
+    offerId: offer.offerId,
+    offerObjectId: offer._id,
+    uploadedBy: user._id,
+    fileHash,
+    exactHashMatchOfferId: base.offerId || '',
+    geminiModel: geminiResult.model,
+    geminiStatus: geminiResult.status,
+    extracted: {
+      companyName: base.companyName || '',
+      jobRole: base.jobRole || '',
+      offerId: manualOfferId || base.offerId || '',
+    },
+    fraudScore: exactHashOffer ? 0 : 50,
+    riskLevel: exactHashOffer ? 'Low' : 'Medium',
+    verificationStatus: fallbackStatus,
+    signals: [buildFallbackSignal(exactHashOffer, geminiResult)],
+    duplicates,
+    recommendedAction: exactHashOffer
+      ? 'Exact cryptographic SHA-256 hash match confirmed.'
+      : 'Automated extraction was unavailable. Pending manual review or official Offer ID check.',
+    summary: exactHashOffer
+      ? `Matched official offer ${base.offerId} via SHA-256 digest.`
+      : 'Automated extraction skipped/failed; awaiting manual verification.',
+  };
+}
+
+async function handleFallbackUpload(ctx) {
+  const { user, fileHash, exactHashOffer, geminiResult, uploadRecordId, manualOfferId } = ctx;
+  const base = exactHashOffer || {};
   const duplicates = await detectOfferDuplicates({
     excludeOfferId: uploadRecordId,
     fileHash,
     claimedOfferId: manualOfferId,
     candidateEmail: user.email,
     candidateName: user.name,
-    companyName: exactHashOffer?.companyName || '',
-    jobRole: exactHashOffer?.jobRole || '',
-    ctc: exactHashOffer?.ctc || 0,
+    companyName: base.companyName || '',
+    jobRole: base.jobRole || '',
+    ctc: base.ctc || 0,
     viewerUser: user,
   });
 
-  const offer = await Offer.create({
-    offerId: uploadRecordId,
-    source: 'uploaded',
-    companyId: exactHashOffer?.companyId || null,
-    companyName: exactHashOffer?.companyName || options.companyHint || 'Pending Extraction',
-    officialDomain: exactHashOffer?.officialDomain || '',
-    candidateId: user.role === 'candidate' ? user._id : null,
-    candidateEmail: user.email.toLowerCase(),
-    candidateName: user.role === 'candidate' ? user.name : '',
-    jobRole: exactHashOffer?.jobRole || 'Pending Extraction',
-    location: exactHashOffer?.location || 'Pending Extraction',
-    ctc: exactHashOffer?.ctc || 0,
-    fixedSalary: exactHashOffer?.fixedSalary || 0,
-    variableSalary: exactHashOffer?.variableSalary || 0,
-    joiningDate: exactHashOffer?.joiningDate || new Date(),
-    expiryDate: exactHashOffer?.expiryDate || new Date(Date.now() + 30 * MS_PER_DAY),
-    verificationStatus: fallbackStatus,
-    document: {
-      originalName: file.originalname,
-      storedName: file.filename,
-      mimeType: file.mimetype,
-      size: file.size,
-      sha256Hash: fileHash,
-      generatedAt: new Date(),
-    },
-  });
-
-  const report = await VerificationReport.create({
-    offerId: offer.offerId,
-    offerObjectId: offer._id,
-    uploadedBy: user._id,
-    fileHash,
-    exactHashMatchOfferId: exactHashOffer?.offerId || '',
-    geminiModel: geminiResult.model,
-    geminiStatus: geminiResult.status,
-    extracted: {
-      companyName: exactHashOffer?.companyName || '',
-      jobRole: exactHashOffer?.jobRole || '',
-      offerId: manualOfferId || exactHashOffer?.offerId || '',
-    },
-    fraudScore: fallbackScore,
-    riskLevel: fallbackRisk,
-    verificationStatus: fallbackStatus,
-    signals,
-    duplicates,
-    recommendedAction: exactHashOffer
-      ? 'Exact cryptographic SHA-256 hash match confirmed.'
-      : 'Automated extraction was unavailable. Pending manual review or official Offer ID check.',
-    summary: exactHashOffer
-      ? `Matched official offer ${exactHashOffer.offerId} via SHA-256 digest.`
-      : 'Automated extraction skipped/failed; awaiting manual verification.',
-  });
+  const offer = await Offer.create(buildFallbackOfferFields(ctx));
+  const report = await VerificationReport.create(
+    buildFallbackReportFields({ ...ctx, offer, duplicates })
+  );
 
   await createNotification({
     recipientId: user._id,
     recipientEmail: user.email,
     type: 'verification_result',
-    title: `Offer verification: ${fallbackStatus}`,
-    message: `Your uploaded offer (${offer.offerId}) is marked ${fallbackStatus}.`,
+    title: `Offer verification: ${offer.verificationStatus}`,
+    message: `Your uploaded offer (${offer.offerId}) is marked ${offer.verificationStatus}.`,
     entityType: 'Offer',
     entityId: offer.offerId,
   });
@@ -156,7 +169,7 @@ async function handleFallbackUpload({
     entityId: offer.offerId,
     metadata: {
       sha256Hash: fileHash,
-      verificationStatus: fallbackStatus,
+      verificationStatus: offer.verificationStatus,
       geminiStatus: geminiResult.status,
     },
   });
@@ -184,143 +197,54 @@ function applyCriticalDuplicateEscalation(evaluation, duplicates) {
   });
 }
 
-/**
- * Uploads an offer document, hashes it, extracts metadata via Gemini (with safe fallback),
- * evaluates deterministic fraud signals, runs privacy-safe duplicate checks, and records
- * audit & notification entries.
- *
- * @param {Object} user - Authenticated uploader (`candidate` or `hr`).
- * @param {Express.Multer.File} file - Uploaded PDF/PNG/JPG file descriptor.
- * @param {Object} [options] - Optional verification hints and test mocks.
- * @param {string} [options.claimedOfferId] - Optional manually entered Offer ID.
- * @param {string} [options.companyHint] - Optional company name hint for fallback path.
- * @param {Object} [options.geminiClient] - Optional mocked Gemini client for tests.
- * @returns {Promise<{ offer: Object, report: Object }>} Created offer and verification report.
- * @throws {AppError} 400 when no file is provided.
- */
-async function uploadAndVerifyOffer(user, file, options = {}) {
-  if (!file) {
-    throw new AppError('Offer letter file (PDF, PNG, or JPG) is required', 400);
-  }
+function pickField(primary, secondary, fallback) {
+  if (primary !== undefined && primary !== null && primary !== '') return primary;
+  if (secondary !== undefined && secondary !== null && secondary !== '') return secondary;
+  return fallback;
+}
 
-  const fileHash = await sha256File(file.path);
-  const exactHashOffer = await Offer.findOne({
-    source: 'issued',
-    'document.sha256Hash': fileHash,
-  }).lean();
-
-  const geminiResult = await extractOfferFromDocument(
-    file.path,
-    file.mimetype,
-    options.geminiClient || null
-  );
-
-  const uploadRecordId = generateUploadRecordId();
-  const manualOfferId = String(options.claimedOfferId || '').trim();
-
-  if (!geminiResult.ok || !geminiResult.data) {
-    return handleFallbackUpload({
-      user,
-      file,
-      fileHash,
-      exactHashOffer,
-      geminiResult,
-      uploadRecordId,
-      manualOfferId,
-      options,
-    });
-  }
-
-  const extracted = geminiResult.data;
-  const claimedOfferId = manualOfferId || (extracted.offerId || '').trim();
-  const claimedOfficialOffer = claimedOfferId
-    ? await Offer.findOne({ offerId: claimedOfferId, source: 'issued' }).lean()
-    : null;
-
-  const { matchedCompany, hrDomain } = await resolveMatchedCompany(extracted);
-  const evaluation = evaluateFraudSignals({
-    extracted,
-    exactHashOffer,
-    claimedOfficialOffer,
-    matchedCompany,
-    claimedOfferId,
-    fileHash,
-  });
-
+function buildExtractedOfferFields(ctx) {
+  const { user, file, fileHash, extracted, exactHashOffer, matchedCompany, hrDomain, evaluation, uploadRecordId } = ctx;
+  const base = exactHashOffer || {};
+  const company = matchedCompany || {};
   const ctc = extracted.ctc ?? 0;
-  const fixedSalary = extracted.fixedSalary ?? ctc;
-  const variableSalary = extracted.variableSalary ?? 0;
-  const joiningDate = parseOptionalDate(extracted.joiningDate) || new Date();
+  const isCandidate = user.role === 'candidate';
 
-  const duplicates = await detectOfferDuplicates({
-    excludeOfferId: uploadRecordId,
-    fileHash,
-    claimedOfferId,
-    candidateEmail: user.email,
-    candidateName: user.name,
-    companyName: extracted.companyName || exactHashOffer?.companyName || '',
-    jobRole: extracted.jobRole || exactHashOffer?.jobRole || '',
-    ctc,
-    viewerUser: user,
-  });
-  applyCriticalDuplicateEscalation(evaluation, duplicates);
-
-  const offer = await Offer.create({
+  return {
     offerId: uploadRecordId,
     source: 'uploaded',
-    companyId: matchedCompany?._id || exactHashOffer?.companyId || null,
-    companyName: extracted.companyName || exactHashOffer?.companyName || 'Unspecified Company',
-    officialDomain: matchedCompany?.officialDomain || hrDomain || '',
-    candidateId: user.role === 'candidate' ? user._id : null,
+    companyId: pickField(company._id, base.companyId, null),
+    companyName: pickField(extracted.companyName, base.companyName, 'Unspecified Company'),
+    officialDomain: pickField(company.officialDomain, hrDomain, ''),
+    candidateId: isCandidate ? user._id : null,
     candidateEmail: user.email.toLowerCase(),
-    candidateName: user.role === 'candidate' ? user.name : '',
-    jobRole: extracted.jobRole || exactHashOffer?.jobRole || 'Unspecified Role',
-    location: extracted.location || exactHashOffer?.location || 'Unspecified',
+    candidateName: isCandidate ? user.name : '',
+    jobRole: pickField(extracted.jobRole, base.jobRole, 'Unspecified Role'),
+    location: pickField(extracted.location, base.location, 'Unspecified'),
     ctc,
-    fixedSalary,
-    variableSalary,
-    joiningDate,
+    fixedSalary: extracted.fixedSalary ?? ctc,
+    variableSalary: extracted.variableSalary ?? 0,
+    joiningDate: parseOptionalDate(extracted.joiningDate) || new Date(),
     expiryDate: new Date(Date.now() + 30 * MS_PER_DAY),
     verificationStatus: evaluation.verificationStatus,
-    document: {
-      originalName: file.originalname,
-      storedName: file.filename,
-      mimeType: file.mimetype,
-      size: file.size,
-      sha256Hash: fileHash,
-      generatedAt: new Date(),
-    },
-  });
+    document: buildDocMeta(file, fileHash),
+  };
+}
+
+async function persistExtractedOfferAndReport(ctx) {
+  const { user, fileHash, extracted, exactHashOffer, claimedOfficialOffer, claimedOfferId, evaluation, duplicates, geminiResult } = ctx;
+  const offer = await Offer.create(buildExtractedOfferFields(ctx));
 
   const report = await VerificationReport.create({
     offerId: offer.offerId,
     offerObjectId: offer._id,
     uploadedBy: user._id,
     fileHash,
-    exactHashMatchOfferId: exactHashOffer?.offerId || '',
-    matchedOfficialOfferId: claimedOfficialOffer?.offerId || '',
+    exactHashMatchOfferId: (exactHashOffer && exactHashOffer.offerId) || '',
+    matchedOfficialOfferId: (claimedOfficialOffer && claimedOfficialOffer.offerId) || '',
     geminiModel: geminiResult.model,
     geminiStatus: geminiResult.status,
-    extracted: {
-      companyName: extracted.companyName,
-      jobRole: extracted.jobRole,
-      ctc: extracted.ctc,
-      fixedSalary: extracted.fixedSalary,
-      variableSalary: extracted.variableSalary,
-      joiningDate: extracted.joiningDate,
-      location: extracted.location,
-      hrName: extracted.hrName,
-      hrEmail: extracted.hrEmail,
-      offerId: claimedOfferId,
-      signatory: extracted.signatory,
-      paymentOrDepositDemands: extracted.paymentOrDepositDemands,
-      paymentDemandDetails: extracted.paymentDemandDetails,
-      urgencyLanguageDetected: extracted.urgencyLanguageDetected,
-      formattingAnomaliesDetected: extracted.formattingAnomaliesDetected,
-      missingCompanyInfo: extracted.missingCompanyInfo,
-      promptInjectionDetected: extracted.promptInjectionDetected,
-      aiFraudIndicators: extracted.aiFraudIndicators,
-    },
+    extracted: { ...extracted, offerId: claimedOfferId },
     fraudScore: evaluation.fraudScore,
     riskLevel: evaluation.riskLevel,
     verificationStatus: evaluation.verificationStatus,
@@ -357,6 +281,91 @@ async function uploadAndVerifyOffer(user, file, options = {}) {
   });
 
   return { offer: offer.toJSON(), report: report.toJSON() };
+}
+
+/**
+ * Uploads an offer document, hashes it, extracts metadata via Gemini (with safe fallback),
+ * evaluates deterministic fraud signals, runs privacy-safe duplicate checks, and records
+ * audit & notification entries.
+ */
+async function uploadAndVerifyOffer(user, file, options = {}) {
+  if (!file) {
+    throw new AppError('Offer letter file (PDF, PNG, or JPG) is required', 400);
+  }
+
+  const fileHash = await sha256File(file.path);
+  const exactHashOffer = await Offer.findOne({
+    source: 'issued',
+    'document.sha256Hash': fileHash,
+  }).lean();
+
+  const geminiResult = await extractOfferFromDocument(
+    file.path,
+    file.mimetype,
+    options.geminiClient || null
+  );
+
+  const uploadRecordId = generateUploadRecordId();
+  const manualOfferId = String(options.claimedOfferId || '').trim();
+
+  if (!geminiResult.ok || !geminiResult.data) {
+    return handleFallbackUpload({
+      user,
+      file,
+      fileHash,
+      exactHashOffer,
+      geminiResult,
+      uploadRecordId,
+      manualOfferId,
+      options,
+    });
+  }
+
+  const extracted = geminiResult.data;
+  const claimedOfferId = manualOfferId || String(extracted.offerId || '').trim();
+  const claimedOfficialOffer = claimedOfferId
+    ? await Offer.findOne({ offerId: claimedOfferId, source: 'issued' }).lean()
+    : null;
+
+  const { matchedCompany, hrDomain } = await resolveMatchedCompany(extracted);
+  const evaluation = evaluateFraudSignals({
+    extracted,
+    exactHashOffer,
+    claimedOfficialOffer,
+    matchedCompany,
+    claimedOfferId,
+    fileHash,
+  });
+
+  const base = exactHashOffer || {};
+  const duplicates = await detectOfferDuplicates({
+    excludeOfferId: uploadRecordId,
+    fileHash,
+    claimedOfferId,
+    candidateEmail: user.email,
+    candidateName: user.name,
+    companyName: pickField(extracted.companyName, base.companyName, ''),
+    jobRole: pickField(extracted.jobRole, base.jobRole, ''),
+    ctc: extracted.ctc ?? 0,
+    viewerUser: user,
+  });
+  applyCriticalDuplicateEscalation(evaluation, duplicates);
+
+  return persistExtractedOfferAndReport({
+    user,
+    file,
+    fileHash,
+    extracted,
+    exactHashOffer,
+    claimedOfficialOffer,
+    claimedOfferId,
+    matchedCompany,
+    hrDomain,
+    evaluation,
+    duplicates,
+    geminiResult,
+    uploadRecordId,
+  });
 }
 
 module.exports = {

@@ -73,29 +73,28 @@ function ctcSimilarity(ctcA, ctcB) {
  * @param {boolean} [verifiedHrCompany=false] - Whether HR belongs to a verified non-blacklisted company.
  * @returns {boolean} True when viewer may see offer reference details.
  */
+function isStaffAuthorizedForOffer(targetOffer, viewerUser, verifiedHrCompany) {
+  const isHr = viewerUser.role === 'hr';
+  if (isHr && (viewerUser.hrApprovalStatus !== 'approved' || !verifiedHrCompany)) {
+    return false;
+  }
+  return Boolean(
+    targetOffer.companyId &&
+      viewerUser.companyId &&
+      String(targetOffer.companyId) === String(viewerUser.companyId)
+  );
+}
+
 function isViewerAuthorizedForOffer(targetOffer, viewerUser, verifiedHrCompany = false) {
   if (!viewerUser || !targetOffer) return false;
   if (viewerUser.role === 'platform_admin') return true;
-
   if (viewerUser.role === 'candidate') {
-    return Boolean(
-      targetOffer.candidateId &&
-        viewerUser._id &&
-        String(targetOffer.candidateId) === String(viewerUser._id) &&
-        (targetOffer.source !== 'issued' || viewerUser.emailVerified)
-    );
+    const sameCandidate = String(targetOffer.candidateId || '') === String(viewerUser._id || '');
+    return sameCandidate && (targetOffer.source !== 'issued' || Boolean(viewerUser.emailVerified));
   }
-
   if (viewerUser.role === 'hr' || viewerUser.role === 'company_admin') {
-    return Boolean(
-      (viewerUser.role !== 'hr' ||
-        (viewerUser.hrApprovalStatus === 'approved' && verifiedHrCompany)) &&
-        targetOffer.companyId &&
-        viewerUser.companyId &&
-        String(targetOffer.companyId) === String(viewerUser.companyId)
-    );
+    return isStaffAuthorizedForOffer(targetOffer, viewerUser, verifiedHrCompany);
   }
-
   return false;
 }
 

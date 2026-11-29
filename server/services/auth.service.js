@@ -31,6 +31,22 @@ function getCookieOptions() {
   };
 }
 
+function buildUserProfile(payload) {
+  return {
+    collegeName: payload.collegeName || '',
+    branch: payload.branch || '',
+    rollNumber: payload.rollNumber || '',
+    graduationYear: payload.graduationYear || null,
+    department: payload.department || '',
+    designation: payload.designation || '',
+    requestedCompanyName: payload.requestedCompanyName || '',
+  };
+}
+
+/**
+ * Registers a new user, hashes password, optionally dispatches email verification,
+ * and returns the sanitized user plus a signed JWT.
+ */
 async function registerUser(payload) {
   const email = payload.email.toLowerCase().trim();
   const existing = await User.findOne({ email });
@@ -44,7 +60,6 @@ async function registerUser(payload) {
   }
 
   const passwordHash = await bcrypt.hash(payload.password, SALT_ROUNDS);
-
   const user = await User.create({
     name: payload.name.trim(),
     email,
@@ -52,15 +67,7 @@ async function registerUser(payload) {
     passwordHash,
     role: payload.role,
     hrApprovalStatus: payload.role === 'hr' ? 'pending' : 'not_applicable',
-    profile: {
-      collegeName: payload.collegeName || '',
-      branch: payload.branch || '',
-      rollNumber: payload.rollNumber || '',
-      graduationYear: payload.graduationYear || null,
-      department: payload.department || '',
-      designation: payload.designation || '',
-      requestedCompanyName: payload.requestedCompanyName || '',
-    },
+    profile: buildUserProfile(payload),
   });
 
   if (requiresEmailVerification) {

@@ -2,45 +2,40 @@ const crypto = require('crypto');
 const { Offer } = require('../models/Offer');
 const { Company } = require('../models/Company');
 
+function resolveEffectiveStatus(offer, company) {
+  if (company?.isBlacklisted) return 'Company Blacklisted';
+  if (offer.status === 'Withdrawn') return 'Withdrawn';
+  if (company && company.verificationStatus !== 'verified') return 'Company Unverified';
+  return offer.verificationStatus || 'Verified';
+}
+
+/**
+ * Verifies an official Offer ID for public lookup without exposing PII or salary.
+ *
+ * @param {string} offerId - Public Offer ID.
+ * @returns {Promise<{ found: boolean, payload: Object }>}
+ */
 async function verifyPublicOfferById(offerId) {
   const cleanId = String(offerId || '').trim();
   if (!cleanId) {
     return { found: false, payload: { result: 'Not Found', offerId: cleanId } };
   }
 
-  const offer = await Offer.findOne({
-    offerId: cleanId,
-    source: 'issued',
-  })
+  const offer = await Offer.findOne({ offerId: cleanId, source: 'issued' })
     .select('offerId companyId companyName verificationStatus status issueDate')
     .lean();
 
   if (!offer) {
-    return {
-      found: false,
-      payload: {
-        result: 'Not Found',
-        offerId: cleanId,
-      },
-    };
+    return { found: false, payload: { result: 'Not Found', offerId: cleanId } };
   }
 
-  let company = null;
-  if (offer.companyId) {
-    company = await Company.findById(offer.companyId)
-      .select('name verificationStatus isBlacklisted')
-      .lean();
-  }
+  const company = offer.companyId
+    ? await Company.findById(offer.companyId)
+        .select('name verificationStatus isBlacklisted')
+        .lean()
+    : null;
 
-  let effectiveStatus = offer.verificationStatus || 'Verified';
-  if (company?.isBlacklisted) {
-    effectiveStatus = 'Company Blacklisted';
-  } else if (offer.status === 'Withdrawn') {
-    effectiveStatus = 'Withdrawn';
-  } else if (company && company.verificationStatus !== 'verified') {
-    effectiveStatus = 'Company Unverified';
-  }
-
+  const effectiveStatus = resolveEffectiveStatus(offer, company);
   const isGenuine = effectiveStatus === 'Verified';
 
   return {

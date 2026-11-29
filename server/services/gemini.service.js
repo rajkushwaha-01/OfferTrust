@@ -116,6 +116,42 @@ async function callModelOnce(client, modelName, base64Data, mimeType, retryHint 
   return text;
 }
 
+function saveToGeminiCache(cacheKey, data, modelName) {
+  if (!cacheKey) return;
+  if (geminiCache.size >= CACHE_MAX_SIZE) {
+    geminiCache.delete(geminiCache.keys().next().value);
+  }
+  geminiCache.set(cacheKey, { data, model: modelName });
+}
+
+async function runExtractionWithRetry(client, modelName, base64Data, mimeType, cacheKey) {
+  let lastError = '';
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const hint =
+        attempt === 2
+          ? `Previous output failed schema validation (${lastError}). Return strictly valid JSON with all required keys.`
+          : '';
+      const rawText = await callModelOnce(client, modelName, base64Data, mimeType, hint);
+      const validated = geminiExtractionSchema.safeParse(JSON.parse(cleanJsonResponse(rawText)));
+      if (validated.success) {
+        saveToGeminiCache(cacheKey, validated.data, modelName);
+        return {
+          ok: true,
+          status: attempt === 2 ? 'retried_success' : 'success',
+          model: modelName,
+          data: validated.data,
+          error: '',
+        };
+      }
+      lastError = validated.error.issues.map((e) => `${e.path.join('.')}: ${e.message}`).join('; ');
+    } catch (err) {
+      lastError = err?.message || 'Gemini request failed';
+    }
+  }
+  return { ok: false, status: 'fallback_pending', model: modelName, data: null, error: lastError };
+}
+
 /**
  * Extracts structured offer data and fraud signals from an uploaded PDF or image.
  * Retries once if JSON/Zod validation fails. Never throws on Gemini outages.
@@ -123,32 +159,20 @@ async function callModelOnce(client, modelName, base64Data, mimeType, retryHint 
 async function extractOfferFromDocument(filePath, mimeType, clientOverride = null) {
   const modelName = process.env.GEMINI_MODEL || env.GEMINI_MODEL || 'gemini-2.5-flash';
   const client = getGeminiClient(clientOverride);
-
   if (!client) {
-    return {
-      ok: false,
-      status: 'not_configured',
-      model: modelName,
-      data: null,
-      error: 'GEMINI_API_KEY is not configured',
-    };
+    return { ok: false, status: 'not_configured', model: modelName, data: null, error: 'GEMINI_API_KEY is not configured' };
   }
 
-  let base64Data;
-  let fileHash;
-  let cacheKey;
   try {
     const fileBuf = await fs.promises.readFile(filePath);
-    // Never log base64Data or rawText — document content must stay private
-    base64Data = fileBuf.toString('base64');
-
-    // Hash-based cache: skip Gemini call for identical file content
-    fileHash = crypto.createHash('sha256').update(fileBuf).digest('hex');
-    cacheKey = `${modelName}:${getGeminiCacheScope(clientOverride)}:${fileHash}`;
+    const base64Data = fileBuf.toString('base64');
+    const fileHash = crypto.createHash('sha256').update(fileBuf).digest('hex');
+    const cacheKey = `${modelName}:${getGeminiCacheScope(clientOverride)}:${fileHash}`;
     if (geminiCache.has(cacheKey)) {
       const cached = geminiCache.get(cacheKey);
       return { ok: true, status: 'cache_hit', model: cached.model, data: cached.data, error: '' };
     }
+    return runExtractionWithRetry(client, modelName, base64Data, mimeType, cacheKey);
   } catch (err) {
     return {
       ok: false,
@@ -158,52 +182,6 @@ async function extractOfferFromDocument(filePath, mimeType, clientOverride = nul
       error: `Unable to read uploaded document: ${err.message}`,
     };
   }
-
-  let lastError = '';
-  for (let attempt = 1; attempt <= 2; attempt += 1) {
-    try {
-      const rawText = await callModelOnce(
-        client,
-        modelName,
-        base64Data,
-        mimeType,
-        attempt === 2
-          ? `Previous output failed schema validation (${lastError}). Return strictly valid JSON with all required keys.`
-          : ''
-      );
-      const parsedJson = JSON.parse(cleanJsonResponse(rawText));
-      const validated = geminiExtractionSchema.safeParse(parsedJson);
-      if (validated.success) {
-        // Populate cache before returning
-        if (cacheKey) {
-          if (geminiCache.size >= CACHE_MAX_SIZE) {
-            geminiCache.delete(geminiCache.keys().next().value);
-          }
-          geminiCache.set(cacheKey, { data: validated.data, model: modelName });
-        }
-        return {
-          ok: true,
-          status: attempt === 2 ? 'retried_success' : 'success',
-          model: modelName,
-          data: validated.data,
-          error: '',
-        };
-      }
-      lastError = validated.error.issues
-        .map((e) => `${e.path.join('.')}: ${e.message}`)
-        .join('; ');
-    } catch (err) {
-      lastError = err?.message || 'Gemini request failed';
-    }
-  }
-
-  return {
-    ok: false,
-    status: 'fallback_pending',
-    model: modelName,
-    data: null,
-    error: lastError,
-  };
 }
 
 module.exports = {

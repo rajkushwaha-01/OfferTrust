@@ -32,20 +32,7 @@ async function buildDocMeta(file) {
   };
 }
 
-async function updateExistingCompany(company, adminUser, payload, officialDomain, adminDomainAligned, docMeta) {
-  if (!company.adminId.equals(adminUser._id)) {
-    throw new AppError('You do not own this company record', 403);
-  }
-
-  const domainConflict = await Company.findOne({
-    officialDomain,
-    _id: { $ne: company._id },
-  });
-  if (domainConflict) {
-    throw new AppError('Another company is already registered with this official domain', 409);
-  }
-
-  const domainChanged = company.officialDomain !== officialDomain;
+function applyCompanyFields(company, payload, officialDomain, adminDomainAligned) {
   company.name = payload.name.trim();
   company.officialDomain = officialDomain;
   company.website = (payload.website || '').trim();
@@ -53,10 +40,25 @@ async function updateExistingCompany(company, adminUser, payload, officialDomain
   company.headquarters = (payload.headquarters || '').trim();
   company.registrationNumber = (payload.registrationNumber || '').trim();
   company.adminDomainAligned = adminDomainAligned;
+}
+
+async function updateExistingCompany(company, adminUser, payload, officialDomain, adminDomainAligned, docMeta) {
+  if (!company.adminId.equals(adminUser._id)) {
+    throw new AppError('You do not own this company record', 403);
+  }
+
+  const domainConflict = await Company.findOne({ officialDomain, _id: { $ne: company._id } });
+  if (domainConflict) {
+    throw new AppError('Another company is already registered with this official domain', 409);
+  }
+
+  const domainChanged = company.officialDomain !== officialDomain;
+  applyCompanyFields(company, payload, officialDomain, adminDomainAligned);
 
   if (docMeta) {
-    if (company.verificationDocument?.storedName) {
-      const oldPath = path.join(COMPANY_DOCS_DIR, company.verificationDocument.storedName);
+    const oldName = company.verificationDocument?.storedName;
+    if (oldName) {
+      const oldPath = path.join(COMPANY_DOCS_DIR, oldName);
       if (fs.existsSync(oldPath)) fs.unlink(oldPath, () => {});
     }
     company.verificationDocument = docMeta;
@@ -255,6 +257,13 @@ async function reviewCompany(companyId, adminUser, { status, decisionReason }) {
   return company.toJSON();
 }
 
+function canViewCompanyDocument(user, companyId) {
+  if (user.role === 'platform_admin') return true;
+  if (!user.companyId || !user.companyId.equals(companyId)) return false;
+  if (user.role === 'company_admin') return true;
+  return user.role === 'hr' && user.hrApprovalStatus === 'approved';
+}
+
 /**
  * Authorizes and resolves the verification document file for a company.
  *
@@ -269,16 +278,7 @@ async function getAuthorizedCompanyDocument(companyId, user) {
     throw new AppError('Verification document not found', 404);
   }
 
-  const isPlatformAdmin = user.role === 'platform_admin';
-  const isOwnCompanyAdmin =
-    user.role === 'company_admin' && user.companyId && user.companyId.equals(company._id);
-  const isApprovedCompanyHr =
-    user.role === 'hr' &&
-    user.hrApprovalStatus === 'approved' &&
-    user.companyId &&
-    user.companyId.equals(company._id);
-
-  if (!isPlatformAdmin && !isOwnCompanyAdmin && !isApprovedCompanyHr) {
+  if (!canViewCompanyDocument(user, company._id)) {
     throw new AppError('You are not authorized to access this company document', 403);
   }
 
