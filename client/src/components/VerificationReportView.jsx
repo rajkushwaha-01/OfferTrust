@@ -29,39 +29,18 @@ function barColor(score) {
   return 'bg-[#16A34A]';
 }
 
-export default function VerificationReportView({ offer, report }) {
-  if (!report) {
-    return (
-      <div className="p-6 border border-[#E5E5E5] rounded bg-white text-xs text-[#737373]">
-        No AI verification report attached to this offer.
-      </div>
-    );
-  }
+function formatAmount(val) {
+  return val !== null && val !== undefined ? Number(val).toLocaleString() : '—';
+}
 
-  const ext = report.extracted || {};
-
-  const extractedRows = [
+function buildExtractedRows(ext, offer) {
+  return [
     ['Company Name', ext.companyName || offer?.companyName || '—'],
     ['Job Role', ext.jobRole || offer?.jobRole || '—'],
     ['Location', ext.location || offer?.location || '—'],
-    [
-      'Total CTC',
-      ext.ctc !== null && ext.ctc !== undefined
-        ? Number(ext.ctc).toLocaleString()
-        : '—',
-    ],
-    [
-      'Fixed Salary',
-      ext.fixedSalary !== null && ext.fixedSalary !== undefined
-        ? Number(ext.fixedSalary).toLocaleString()
-        : '—',
-    ],
-    [
-      'Variable Salary',
-      ext.variableSalary !== null && ext.variableSalary !== undefined
-        ? Number(ext.variableSalary).toLocaleString()
-        : '—',
-    ],
+    ['Total CTC', formatAmount(ext.ctc)],
+    ['Fixed Salary', formatAmount(ext.fixedSalary)],
+    ['Variable Salary', formatAmount(ext.variableSalary)],
     ['Joining Date', ext.joiningDate || '—'],
     ['HR Name', ext.hrName || '—'],
     ['HR Email', ext.hrEmail || '—'],
@@ -74,6 +53,25 @@ export default function VerificationReportView({ offer, report }) {
         : 'None detected',
     ],
   ];
+}
+
+/**
+ * Displays fraud score, explainable verification signals, and extracted offer metadata.
+ *
+ * @param {Object} props
+ * @param {Object} [props.offer] - Associated offer object.
+ * @param {Object} [props.report] - VerificationReport object.
+ */
+export default function VerificationReportView({ offer, report }) {
+  if (!report) {
+    return (
+      <div className="p-6 border border-[#E5E5E5] rounded bg-white text-xs text-[#737373]">
+        No AI verification report attached to this offer.
+      </div>
+    );
+  }
+
+  const extractedRows = buildExtractedRows(report.extracted || {}, offer);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

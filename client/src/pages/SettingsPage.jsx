@@ -4,17 +4,92 @@ import { useAuth } from '../context/AuthContext';
 import { extractErrorMessage } from '../services/api';
 import { ROLE_LABELS } from '../utils/roles';
 
+function RoleProfileFields({ role, fields, setters }) {
+  if (role === 'hr' || role === 'company_admin') {
+    return (
+      <div>
+        <label className="block text-xs font-medium text-[#171717] mb-1.5">Designation</label>
+        <input
+          type="text"
+          value={fields.designation}
+          onChange={(e) => setters.setDesignation(e.target.value)}
+          className="w-full h-9 px-3 bg-white text-[13px] border border-[#E5E5E5] rounded outline-none focus:border-[#F97316]"
+        />
+      </div>
+    );
+  }
+  if (role !== 'candidate' && role !== 'placement_coordinator') return null;
+
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div>
+        <label className="block text-xs font-medium text-[#171717] mb-1.5">
+          College / Institution
+        </label>
+        <input
+          type="text"
+          value={fields.collegeName}
+          onChange={(e) => setters.setCollegeName(e.target.value)}
+          className="w-full h-9 px-3 bg-white text-[13px] border border-[#E5E5E5] rounded outline-none focus:border-[#F97316]"
+        />
+      </div>
+      {role === 'candidate' ? (
+        <>
+          <div>
+            <label className="block text-xs font-medium text-[#171717] mb-1.5">Branch</label>
+            <input
+              type="text"
+              value={fields.branch}
+              onChange={(e) => setters.setBranch(e.target.value)}
+              className="w-full h-9 px-3 bg-white text-[13px] border border-[#E5E5E5] rounded outline-none focus:border-[#F97316]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-[#171717] mb-1.5">Roll Number</label>
+            <input
+              type="text"
+              value={fields.rollNumber}
+              onChange={(e) => setters.setRollNumber(e.target.value)}
+              className="w-full h-9 px-3 bg-white text-[13px] border border-[#E5E5E5] rounded outline-none focus:border-[#F97316]"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-[#171717] mb-1.5">
+              Graduation Year
+            </label>
+            <input
+              type="number"
+              value={fields.graduationYear}
+              onChange={(e) => setters.setGraduationYear(e.target.value)}
+              className="w-full h-9 px-3 bg-white text-[13px] border border-[#E5E5E5] rounded outline-none focus:border-[#F97316]"
+            />
+          </div>
+        </>
+      ) : (
+        <div>
+          <label className="block text-xs font-medium text-[#171717] mb-1.5">Department</label>
+          <input
+            type="text"
+            value={fields.department}
+            onChange={(e) => setters.setDepartment(e.target.value)}
+            className="w-full h-9 px-3 bg-white text-[13px] border border-[#E5E5E5] rounded outline-none focus:border-[#F97316]"
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function SettingsPage() {
   const { user, updateUserProfile } = useAuth();
+  const profile = user?.profile || {};
   const [name, setName] = useState(user?.name || '');
-  const [collegeName, setCollegeName] = useState(user?.profile?.collegeName || '');
-  const [branch, setBranch] = useState(user?.profile?.branch || '');
-  const [rollNumber, setRollNumber] = useState(user?.profile?.rollNumber || '');
-  const [graduationYear, setGraduationYear] = useState(
-    user?.profile?.graduationYear || ''
-  );
-  const [department, setDepartment] = useState(user?.profile?.department || '');
-  const [designation, setDesignation] = useState(user?.profile?.designation || '');
+  const [collegeName, setCollegeName] = useState(profile.collegeName || '');
+  const [branch, setBranch] = useState(profile.branch || '');
+  const [rollNumber, setRollNumber] = useState(profile.rollNumber || '');
+  const [graduationYear, setGraduationYear] = useState(profile.graduationYear || '');
+  const [department, setDepartment] = useState(profile.department || '');
+  const [designation, setDesignation] = useState(profile.designation || '');
 
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState('');
@@ -97,85 +172,18 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        {(user?.role === 'candidate' || user?.role === 'placement_coordinator') && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-[#171717] mb-1.5">
-                College / Institution
-              </label>
-              <input
-                type="text"
-                value={collegeName}
-                onChange={(e) => setCollegeName(e.target.value)}
-                className="w-full h-9 px-3 bg-white text-[13px] border border-[#E5E5E5] rounded outline-none focus:border-[#F97316]"
-              />
-            </div>
-
-            {user?.role === 'candidate' ? (
-              <>
-                <div>
-                  <label className="block text-xs font-medium text-[#171717] mb-1.5">
-                    Branch
-                  </label>
-                  <input
-                    type="text"
-                    value={branch}
-                    onChange={(e) => setBranch(e.target.value)}
-                    className="w-full h-9 px-3 bg-white text-[13px] border border-[#E5E5E5] rounded outline-none focus:border-[#F97316]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#171717] mb-1.5">
-                    Roll Number
-                  </label>
-                  <input
-                    type="text"
-                    value={rollNumber}
-                    onChange={(e) => setRollNumber(e.target.value)}
-                    className="w-full h-9 px-3 bg-white text-[13px] border border-[#E5E5E5] rounded outline-none focus:border-[#F97316]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#171717] mb-1.5">
-                    Graduation Year
-                  </label>
-                  <input
-                    type="number"
-                    value={graduationYear}
-                    onChange={(e) => setGraduationYear(e.target.value)}
-                    className="w-full h-9 px-3 bg-white text-[13px] border border-[#E5E5E5] rounded outline-none focus:border-[#F97316]"
-                  />
-                </div>
-              </>
-            ) : (
-              <div>
-                <label className="block text-xs font-medium text-[#171717] mb-1.5">
-                  Department
-                </label>
-                <input
-                  type="text"
-                  value={department}
-                  onChange={(e) => setDepartment(e.target.value)}
-                  className="w-full h-9 px-3 bg-white text-[13px] border border-[#E5E5E5] rounded outline-none focus:border-[#F97316]"
-                />
-              </div>
-            )}
-          </div>
-        )}
-
-        {(user?.role === 'hr' || user?.role === 'company_admin') && (
-          <div>
-            <label className="block text-xs font-medium text-[#171717] mb-1.5">
-              Designation
-            </label>
-            <input
-              type="text"
-              value={designation}
-              onChange={(e) => setDesignation(e.target.value)}
-              className="w-full h-9 px-3 bg-white text-[13px] border border-[#E5E5E5] rounded outline-none focus:border-[#F97316]"
-            />
-          </div>
-        )}
+        <RoleProfileFields
+          role={user?.role}
+          fields={{ collegeName, branch, rollNumber, graduationYear, department, designation }}
+          setters={{
+            setCollegeName,
+            setBranch,
+            setRollNumber,
+            setGraduationYear,
+            setDepartment,
+            setDesignation,
+          }}
+        />
 
         <div className="pt-2 flex justify-end">
           <button
