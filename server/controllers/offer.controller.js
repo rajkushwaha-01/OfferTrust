@@ -87,6 +87,19 @@ const getOfferDuplicates = asyncHandler(async (req, res) => {
   });
 });
 
+const updateStatus = asyncHandler(async (req, res) => {
+  const offer = await offerService.updateOfferStatus(
+    req.params.offerId,
+    req.user,
+    req.body
+  );
+  res.status(200).json({
+    success: true,
+    message: `Offer status updated to ${offer.status}`,
+    data: { offer },
+  });
+});
+
 module.exports = {
   issueOffer,
   getCompanyOffers,
@@ -95,4 +108,5 @@ module.exports = {
   getMyOffers,
   getOfferReport,
   getOfferDuplicates,
+  updateStatus,
 };

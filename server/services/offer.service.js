@@ -263,8 +263,115 @@ async function getAuthorizedOfferPdf(offerId, user) {
   };
 }
 
+const CANDIDATE_TRANSITIONS = {
+  Offered: ['Accepted', 'Declined'],
+  Accepted: ['Declined'],
+};
+
+const COMPANY_TRANSITIONS = {
+  Offered: ['Withdrawn'],
+  Accepted: ['Withdrawn', 'Joined'],
+};
+
+async function updateOfferStatus(offerId, actorUser, { status, reason = '' }) {
+  const offer = await Offer.findOne({ offerId: offerId.trim() });
+  if (!offer) {
+    throw new AppError('Offer not found', 404);
+  }
+
+  const prevStatus = offer.status;
+  if (prevStatus === status) {
+    throw new AppError(`Offer is already marked as ${status}`, 400);
+  }
+
+  if (actorUser.role === 'candidate') {
+    const isOwner =
+      (offer.candidateId && offer.candidateId.equals(actorUser._id)) ||
+      offer.candidateEmail === actorUser.email.toLowerCase();
+    if (!isOwner) {
+      throw new AppError('You can only update status on your own offers', 403);
+    }
+    const allowed = CANDIDATE_TRANSITIONS[prevStatus] || [];
+    if (!allowed.includes(status)) {
+      throw new AppError(
+        `Candidates cannot transition an offer from ${prevStatus} to ${status}`,
+        400
+      );
+    }
+  } else if (actorUser.role === 'hr' || actorUser.role === 'company_admin') {
+    if (actorUser.role === 'hr' && actorUser.hrApprovalStatus !== 'approved') {
+      throw new AppError('HR approval is required to manage offer statuses', 403);
+    }
+    if (
+      !offer.companyId ||
+      !actorUser.companyId ||
+      !offer.companyId.equals(actorUser.companyId)
+    ) {
+      throw new AppError('You can only update offers belonging to your company', 403);
+    }
+    if (offer.source !== 'issued') {
+      throw new AppError('Company teams can only manage officially issued offers', 403);
+    }
+    const allowed = COMPANY_TRANSITIONS[prevStatus] || [];
+    if (!allowed.includes(status)) {
+      throw new AppError(
+        `Company teams cannot transition an offer from ${prevStatus} to ${status}`,
+        400
+      );
+    }
+  } else {
+    throw new AppError('Unauthorized role for offer status update', 403);
+  }
+
+  offer.status = status;
+  offer.statusHistory.push({
+    status,
+    changedBy: actorUser._id,
+    changedByRole: actorUser.role,
+    reason: reason.trim(),
+    changedAt: new Date(),
+  });
+  await offer.save();
+
+  // Notify counterparty
+  if (actorUser.role === 'candidate' && offer.issuedBy) {
+    await createNotification({
+      recipientId: offer.issuedBy,
+      recipientEmail: offer.issuerEmail,
+      type: 'status_change',
+      title: `Offer ${offer.offerId} marked ${status}`,
+      message: `${actorUser.name} (${offer.candidateEmail}) changed offer ${offer.offerId} (${offer.jobRole}) from ${prevStatus} to ${status}.`,
+      entityType: 'Offer',
+      entityId: offer.offerId,
+    });
+  } else if (actorUser.role !== 'candidate') {
+    await createNotification({
+      recipientId: offer.candidateId,
+      recipientEmail: offer.candidateEmail,
+      type: 'status_change',
+      title: `Offer ${offer.offerId} updated to ${status}`,
+      message: `${offer.companyName} updated offer ${offer.offerId} (${offer.jobRole}) status from ${prevStatus} to ${status}.`,
+      entityType: 'Offer',
+      entityId: offer.offerId,
+    });
+  }
+
+  await appendAuditLog({
+    actorId: actorUser._id,
+    actorRole: actorUser.role,
+    action: 'OFFER_STATUS_UPDATED',
+    entityType: 'Offer',
+    entityId: offer.offerId,
+    companyId: offer.companyId,
+    metadata: { fromStatus: prevStatus, toStatus: status, reason: reason.trim() },
+  });
+
+  return offer.toJSON();
+}
+
 module.exports = {
   issueOfficialOffer,
   listCompanyOffers,
   getAuthorizedOfferPdf,
+  updateOfferStatus,
 };

@@ -6,8 +6,14 @@ const { authorize } = require('../middleware/roles');
 const { requireVerifiedHrCompany } = require('../middleware/company');
 const { validateBody } = require('../middleware/validate');
 const { offerDocUpload } = require('../config/upload');
+const { OFFER_STATUSES } = require('../models/Offer');
 
 const router = express.Router();
+
+const statusUpdateSchema = z.object({
+  status: z.enum(OFFER_STATUSES),
+  reason: z.string().trim().max(300).optional().default(''),
+});
 
 const issueOfferSchema = z
   .object({
@@ -78,6 +84,15 @@ router.get(
   authenticate,
   authorize('candidate', 'hr', 'company_admin', 'platform_admin'),
   offerController.getOfferDuplicates
+);
+
+// Candidate / HR / Company Admin: update offer status
+router.patch(
+  '/:offerId/status',
+  authenticate,
+  authorize('candidate', 'hr', 'company_admin'),
+  validateBody(statusUpdateSchema),
+  offerController.updateStatus
 );
 
 // Authorized offer PDF download

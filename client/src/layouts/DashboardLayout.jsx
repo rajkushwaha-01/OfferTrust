@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
   Building2,
@@ -16,9 +16,11 @@ import {
 } from 'lucide-react';
 import BrandMark from '../components/BrandMark';
 import { useAuth } from '../context/AuthContext';
+import { getNotifications } from '../services/notificationService';
 import { getHomePathForRole, ROLE_LABELS, ROLE_NAV_ITEMS } from '../utils/roles';
 
 const ICON_MAP = {
+  Bell,
   LayoutGrid,
   Building2,
   FilePlus2,
@@ -34,6 +36,25 @@ export default function DashboardLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    const fetchUnread = async () => {
+      try {
+        const res = await getNotifications();
+        if (active) setUnreadCount(res.unreadCount || 0);
+      } catch (_err) {
+        // Ignore transient polling failures
+      }
+    };
+    fetchUnread();
+    const timer = setInterval(fetchUnread, 25000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [location.pathname]);
 
   const navItems = ROLE_NAV_ITEMS[user?.role] || [];
   const roleLabel = ROLE_LABELS[user?.role] || 'User';
@@ -158,13 +179,18 @@ export default function DashboardLayout() {
               Session Active
             </span>
             <span className="hidden sm:block h-4 w-px bg-[#E5E5E5]" />
-            <button
-              type="button"
+            <Link
+              to="/dashboard/notifications"
               title="Notifications"
-              className="p-1.5 text-[#737373] hover:text-[#171717] rounded hover:bg-[#FAFAFA] transition-colors"
+              className="relative p-1.5 text-[#737373] hover:text-[#171717] rounded hover:bg-[#FAFAFA] transition-colors"
             >
               <Bell className="w-4 h-4" />
-            </button>
+              {unreadCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 bg-[#F97316] text-white text-[10px] font-mono rounded-full flex items-center justify-center">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )}
+            </Link>
           </div>
         </header>
 

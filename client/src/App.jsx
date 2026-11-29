@@ -18,6 +18,7 @@ import UploadVerifyPage from './pages/candidate/UploadVerifyPage';
 import MyOffersPage from './pages/candidate/MyOffersPage';
 import PrivacyConsentPage from './pages/candidate/PrivacyConsentPage';
 import CandidateAccessPage from './pages/hr/CandidateAccessPage';
+import NotificationsPage from './pages/NotificationsPage';
 import { getHomePathForRole } from './utils/roles';
 
 function DashboardIndexRedirect() {
@@ -197,6 +198,7 @@ export default function App() {
                 </RoleRoute>
               }
             />
+            <Route path="notifications" element={<NotificationsPage />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>
 

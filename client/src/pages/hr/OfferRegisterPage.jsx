@@ -1,10 +1,14 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, ExternalLink, Plus, Search } from 'lucide-react';
+import { Clock, Download, ExternalLink, Plus, Search, X } from 'lucide-react';
 import StatusBadge from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
 import { extractErrorMessage } from '../../services/api';
-import { getCompanyOffers, getOfferPdfUrl } from '../../services/offerService';
+import {
+  getCompanyOffers,
+  getOfferPdfUrl,
+  updateOfferStatus,
+} from '../../services/offerService';
 
 const STATUS_TABS = ['all', 'Offered', 'Accepted', 'Declined', 'Withdrawn', 'Joined'];
 
@@ -36,6 +40,8 @@ export default function OfferRegisterPage() {
   });
   const [statusFilter, setStatusFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const [historyOffer, setHistoryOffer] = useState(null);
+  const [statusMsg, setStatusMsg] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -56,6 +62,18 @@ export default function OfferRegisterPage() {
   useEffect(() => {
     loadOffers();
   }, [loadOffers]);
+
+  const handleStatusUpdate = async (offerId, status) => {
+    setError('');
+    setStatusMsg('');
+    try {
+      await updateOfferStatus(offerId, { status });
+      setStatusMsg(`Offer ${offerId} updated to ${status}.`);
+      await loadOffers();
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Failed to update offer status'));
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -140,6 +158,12 @@ export default function OfferRegisterPage() {
         </div>
       </div>
 
+      {statusMsg && (
+        <div className="p-3 bg-[#F0FDF4] border border-[#BBF7D0] rounded text-xs text-[#16A34A]">
+          {statusMsg}
+        </div>
+      )}
+
       {error && (
         <div className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded text-xs text-[#DC2626]">
           {error}
@@ -213,7 +237,33 @@ export default function OfferRegisterPage() {
                       />
                     </td>
                     <td className="py-3 px-4 text-right">
-                      <div className="inline-flex items-center gap-2">
+                      <div className="inline-flex flex-wrap justify-end items-center gap-1.5">
+                        {offer.status === 'Accepted' && (
+                          <button
+                            type="button"
+                            onClick={() => handleStatusUpdate(offer.offerId, 'Joined')}
+                            className="px-2 py-1 bg-[#171717] hover:bg-[#262626] text-white rounded text-[11px] font-medium"
+                          >
+                            Mark Joined
+                          </button>
+                        )}
+                        {(offer.status === 'Offered' || offer.status === 'Accepted') && (
+                          <button
+                            type="button"
+                            onClick={() => handleStatusUpdate(offer.offerId, 'Withdrawn')}
+                            className="px-2 py-1 border border-[#E5E5E5] hover:bg-[#FEF2F2] hover:text-[#DC2626] rounded text-[11px] font-medium"
+                          >
+                            Withdraw
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setHistoryOffer(offer)}
+                          title="Status History"
+                          className="p-1.5 border border-[#E5E5E5] rounded hover:bg-white text-[#737373] hover:text-[#171717]"
+                        >
+                          <Clock className="w-3.5 h-3.5" />
+                        </button>
                         <a
                           href={getOfferPdfUrl(offer.offerId)}
                           title="Download Official PDF"
@@ -238,6 +288,39 @@ export default function OfferRegisterPage() {
           </table>
         </div>
       </div>
+
+      {historyOffer && (
+        <section className="p-5 bg-white border border-[#E5E5E5] rounded space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-semibold text-[#171717]">
+              Status History — {historyOffer.offerId}
+            </h2>
+            <button
+              type="button"
+              onClick={() => setHistoryOffer(null)}
+              className="p-1 text-[#737373] hover:text-[#171717]"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="space-y-2 text-xs">
+            {(historyOffer.statusHistory || []).map((h, i) => (
+              <div
+                key={i}
+                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#FAFAFA] border border-[#E5E5E5] rounded"
+              >
+                <div className="flex items-center gap-2">
+                  <StatusBadge status={statusToBadgeType(h.status)} label={h.status} />
+                  <span className="text-[#525252]">by {h.changedByRole}</span>
+                </div>
+                <span className="font-mono text-[11px] text-[#737373]">
+                  {new Date(h.changedAt).toLocaleString()}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

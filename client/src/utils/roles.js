@@ -20,6 +20,7 @@ export const ROLE_NAV_ITEMS = {
     { label: 'My Offers', to: '/dashboard/candidate/offers', icon: 'FileText' },
     { label: 'Upload & Verify', to: '/dashboard/candidate/verify', icon: 'FileSearch' },
     { label: 'Privacy & Consent', to: '/dashboard/candidate/privacy', icon: 'Lock' },
+    { label: 'Notifications', to: '/dashboard/notifications', icon: 'Bell' },
     { label: 'Profile & Settings', to: '/dashboard/settings', icon: 'Settings' },
   ],
   hr: [
@@ -29,21 +30,25 @@ export const ROLE_NAV_ITEMS = {
     { label: 'Offer Register', to: '/dashboard/hr/offers', icon: 'FileText' },
     { label: 'Verify Offer', to: '/dashboard/hr/verify', icon: 'FileSearch' },
     { label: 'Candidate Access', to: '/dashboard/hr/candidate-access', icon: 'Lock' },
+    { label: 'Notifications', to: '/dashboard/notifications', icon: 'Bell' },
     { label: 'Profile & Settings', to: '/dashboard/settings', icon: 'Settings' },
   ],
   company_admin: [
     { label: 'Overview', to: '/dashboard/company-admin', icon: 'LayoutGrid' },
     { label: 'Company & HR Team', to: '/dashboard/company-admin/team', icon: 'Building2' },
     { label: 'Company Offers', to: '/dashboard/company-admin/offers', icon: 'FileText' },
+    { label: 'Notifications', to: '/dashboard/notifications', icon: 'Bell' },
     { label: 'Profile & Settings', to: '/dashboard/settings', icon: 'Settings' },
   ],
   placement_coordinator: [
     { label: 'Overview', to: '/dashboard/placement', icon: 'LayoutGrid' },
+    { label: 'Notifications', to: '/dashboard/notifications', icon: 'Bell' },
     { label: 'Profile & Settings', to: '/dashboard/settings', icon: 'Settings' },
   ],
   platform_admin: [
     { label: 'Overview', to: '/dashboard/admin', icon: 'LayoutGrid' },
     { label: 'Company Queue', to: '/dashboard/admin/companies', icon: 'ShieldCheck' },
+    { label: 'Notifications', to: '/dashboard/notifications', icon: 'Bell' },
     { label: 'Profile & Settings', to: '/dashboard/settings', icon: 'Settings' },
   ],
 };

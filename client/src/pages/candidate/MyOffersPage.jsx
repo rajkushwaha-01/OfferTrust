@@ -1,15 +1,26 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, Eye, Plus, Search, X } from 'lucide-react';
+import { Clock, Download, Eye, Plus, Search, X } from 'lucide-react';
 import StatusBadge from '../../components/StatusBadge';
 import VerificationReportView from '../../components/VerificationReportView';
 import { extractErrorMessage } from '../../services/api';
-import { getMyOffers, getOfferPdfUrl } from '../../services/offerService';
+import {
+  getMyOffers,
+  getOfferPdfUrl,
+  updateOfferStatus,
+} from '../../services/offerService';
 
 function verificationToBadge(status) {
   if (status === 'Verified') return 'verified';
   if (status === 'Pending Verification') return 'pending';
   return 'rejected';
+}
+
+function offerStatusToBadge(status) {
+  if (status === 'Accepted' || status === 'Joined') return 'verified';
+  if (status === 'Offered') return 'pending';
+  if (status === 'Declined') return 'rejected';
+  return 'expired';
 }
 
 export default function MyOffersPage() {
@@ -18,6 +29,8 @@ export default function MyOffersPage() {
   const [search, setSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
   const [activeOffer, setActiveOffer] = useState(null);
+  const [historyOffer, setHistoryOffer] = useState(null);
+  const [statusMessage, setStatusMessage] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -61,6 +74,18 @@ export default function MyOffersPage() {
       if (prev.length >= 3) return [...prev.slice(1), offerId];
       return [...prev, offerId];
     });
+  };
+
+  const handleStatusChange = async (offerId, status) => {
+    setError('');
+    setStatusMessage('');
+    try {
+      await updateOfferStatus(offerId, { status });
+      setStatusMessage(`Offer ${offerId} marked as ${status}.`);
+      await loadOffers();
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Failed to update offer status'));
+    }
   };
 
   const comparedOffers = offers.filter((o) => selectedIds.includes(o.offerId));
@@ -140,6 +165,12 @@ export default function MyOffersPage() {
         </div>
       </div>
 
+      {statusMessage && (
+        <div className="p-3 bg-[#F0FDF4] border border-[#BBF7D0] rounded text-xs text-[#16A34A]">
+          {statusMessage}
+        </div>
+      )}
+
       {error && (
         <div className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded text-xs text-[#DC2626]">
           {error}
@@ -158,19 +189,20 @@ export default function MyOffersPage() {
                 <th className="py-2.5 px-4">Source</th>
                 <th className="py-2.5 px-4">CTC</th>
                 <th className="py-2.5 px-4">Verification</th>
+                <th className="py-2.5 px-4">Offer Status</th>
                 <th className="py-2.5 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E5E5] text-xs">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-[#737373]">
+                  <td colSpan={8} className="py-10 text-center text-[#737373]">
                     Loading your offers...
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-[#737373]">
+                  <td colSpan={8} className="py-10 text-center text-[#737373]">
                     No offers found. Upload an offer letter or await official offers sent to your email.
                   </td>
                 </tr>
@@ -218,8 +250,32 @@ export default function MyOffersPage() {
                         )}
                       </div>
                     </td>
+                    <td className="py-3 px-4">
+                      <StatusBadge
+                        status={offerStatusToBadge(offer.status)}
+                        label={offer.status}
+                      />
+                    </td>
                     <td className="py-3 px-4 text-right">
-                      <div className="inline-flex items-center gap-2">
+                      <div className="inline-flex flex-wrap justify-end items-center gap-1.5">
+                        {offer.status === 'Offered' && (
+                          <button
+                            type="button"
+                            onClick={() => handleStatusChange(offer.offerId, 'Accepted')}
+                            className="px-2 py-1 bg-[#171717] hover:bg-[#262626] text-white rounded text-[11px] font-medium"
+                          >
+                            Accept
+                          </button>
+                        )}
+                        {(offer.status === 'Offered' || offer.status === 'Accepted') && (
+                          <button
+                            type="button"
+                            onClick={() => handleStatusChange(offer.offerId, 'Declined')}
+                            className="px-2 py-1 border border-[#E5E5E5] hover:bg-[#FEF2F2] hover:text-[#DC2626] rounded text-[11px] font-medium"
+                          >
+                            Decline
+                          </button>
+                        )}
                         {offer.report && (
                           <button
                             type="button"
@@ -230,6 +286,14 @@ export default function MyOffersPage() {
                             <span>Report</span>
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => setHistoryOffer(offer)}
+                          title="Status History"
+                          className="p-1.5 border border-[#E5E5E5] rounded hover:bg-white text-[#737373] hover:text-[#171717]"
+                        >
+                          <Clock className="w-3.5 h-3.5" />
+                        </button>
                         <a
                           href={getOfferPdfUrl(offer.offerId)}
                           title="Download PDF"
@@ -246,6 +310,45 @@ export default function MyOffersPage() {
           </table>
         </div>
       </div>
+
+      {/* Status History Panel */}
+      {historyOffer && (
+        <section className="p-5 bg-white border border-[#E5E5E5] rounded space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-semibold text-[#171717]">
+              Status History — {historyOffer.offerId}
+            </h2>
+            <button
+              type="button"
+              onClick={() => setHistoryOffer(null)}
+              className="p-1 text-[#737373] hover:text-[#171717]"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          {(historyOffer.statusHistory || []).length === 0 ? (
+            <p className="text-xs text-[#737373]">Initial status: {historyOffer.status}</p>
+          ) : (
+            <div className="space-y-2 text-xs">
+              {historyOffer.statusHistory.map((h, i) => (
+                <div
+                  key={i}
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#FAFAFA] border border-[#E5E5E5] rounded"
+                >
+                  <div className="flex items-center gap-2">
+                    <StatusBadge status={offerStatusToBadge(h.status)} label={h.status} />
+                    <span className="text-[#525252]">by {h.changedByRole}</span>
+                    {h.reason && <span className="text-[#737373]">· {h.reason}</span>}
+                  </div>
+                  <span className="font-mono text-[11px] text-[#737373]">
+                    {new Date(h.changedAt).toLocaleString()}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Selected Report Modal / Inline Detail */}
       {activeOffer && (

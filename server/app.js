@@ -12,6 +12,7 @@ const companyRoutes = require('./routes/company.routes');
 const offerRoutes = require('./routes/offer.routes');
 const publicRoutes = require('./routes/public.routes');
 const consentRoutes = require('./routes/consent.routes');
+const notificationRoutes = require('./routes/notification.routes');
 
 const app = express();
 
@@ -42,6 +43,7 @@ app.use('/api/companies', companyRoutes);
 app.use('/api/offers', offerRoutes);
 app.use('/api/public', publicRoutes);
 app.use('/api/consent', consentRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
