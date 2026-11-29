@@ -1,20 +1,22 @@
-import { useEffect, useState } from 'react';
+import { lazy, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import { AlertCircle, ArrowRight, Lock } from 'lucide-react';
 import StatusBadge from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 import { extractErrorMessage } from '../services/api';
 import { getDashboardAnalytics } from '../services/analyticsService';
 import { ROLE_LABELS } from '../utils/roles';
+
+const StatusBarChart = lazy(() =>
+  import('../components/DashboardCharts').then((module) => ({
+    default: module.StatusBarChart,
+  }))
+);
+const PlacementOutcomeCharts = lazy(() =>
+  import('../components/DashboardCharts').then((module) => ({
+    default: module.PlacementOutcomeCharts,
+  }))
+);
 
 function KpiCard({ label, value, subtext }) {
   return (
@@ -24,50 +26,6 @@ function KpiCard({ label, value, subtext }) {
         {value}
       </p>
       {subtext && <p className="mt-0.5 text-[11px] text-[#737373]">{subtext}</p>}
-    </div>
-  );
-}
-
-function StatusBarChart({ title, data, dataKey = 'count', xKey = 'status', color = '#F97316' }) {
-  const hasData = (data || []).some((d) => Number(d[dataKey]) > 0);
-
-  return (
-    <div className="bg-white border border-[#E5E5E5] rounded p-5 space-y-4">
-      <h2 className="text-sm font-semibold text-[#171717]">{title}</h2>
-      {!hasData ? (
-        <div className="h-56 flex items-center justify-center text-xs text-[#737373] border border-dashed border-[#E5E5E5] rounded bg-[#FAFAFA]">
-          No recorded data yet for this chart.
-        </div>
-      ) : (
-        <div className="h-56 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={data} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#E5E5E5" vertical={false} />
-              <XAxis
-                dataKey={xKey}
-                tick={{ fontSize: 11, fill: '#737373' }}
-                axisLine={{ stroke: '#E5E5E5' }}
-                tickLine={false}
-              />
-              <YAxis
-                allowDecimals={false}
-                tick={{ fontSize: 11, fill: '#737373' }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: '#FFFFFF',
-                  borderColor: '#E5E5E5',
-                  fontSize: '12px',
-                  borderRadius: '4px',
-                }}
-              />
-              <Bar dataKey={dataKey} fill={color} radius={[3, 3, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      )}
     </div>
   );
 }
@@ -118,7 +76,7 @@ export default function DashboardHome() {
       </div>
 
       {error && (
-        <div role="alert" aria-live="polite" className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded flex items-center gap-2 text-xs text-[#DC2626]">
+        <div role="alert" aria-live="polite" className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded flex items-center gap-2 text-xs text-[#B91C1C]">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
         </div>
@@ -179,13 +137,13 @@ export default function DashboardHome() {
           {user?.role === 'hr' && (
             <div className="space-y-6">
               {!analytics?.linked && (
-                <div className="p-4 bg-[#FFFBEB] border border-[#FDE68A] rounded flex flex-wrap items-center justify-between gap-3 text-xs text-[#D97706]">
+                <div className="p-4 bg-[#FFFBEB] border border-[#FDE68A] rounded flex flex-wrap items-center justify-between gap-3 text-xs text-[#92400E]">
                   <span>
                     Link your HR account to a verified company to begin issuing official offers.
                   </span>
                   <Link
                     to="/dashboard/hr/onboarding"
-                    className="px-3 py-1.5 bg-[#F97316] text-white rounded font-medium"
+                    className="px-3 py-1.5 bg-[#C2410C] text-white rounded font-medium"
                   >
                     Complete Onboarding
                   </Link>
@@ -209,13 +167,13 @@ export default function DashboardHome() {
           {user?.role === 'company_admin' && (
             <div className="space-y-6">
               {!analytics?.linked && (
-                <div className="p-4 bg-[#FFFBEB] border border-[#FDE68A] rounded flex flex-wrap items-center justify-between gap-3 text-xs text-[#D97706]">
+                <div className="p-4 bg-[#FFFBEB] border border-[#FDE68A] rounded flex flex-wrap items-center justify-between gap-3 text-xs text-[#92400E]">
                   <span>
                     Register your company and upload verification documents to get started.
                   </span>
                   <Link
                     to="/dashboard/company-admin/team"
-                    className="px-3 py-1.5 bg-[#F97316] text-white rounded font-medium"
+                    className="px-3 py-1.5 bg-[#C2410C] text-white rounded font-medium"
                   >
                     Register Company
                   </Link>
@@ -307,57 +265,10 @@ export default function DashboardHome() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="bg-white border border-[#E5E5E5] rounded p-5 space-y-4">
-                  <h2 className="text-sm font-semibold text-[#171717]">
-                    Company-Wise Outcomes (5+ Offers)
-                  </h2>
-                  {(analytics?.companyStats || []).length === 0 ? (
-                    <div className="h-56 flex items-center justify-center text-xs text-[#737373] border border-dashed border-[#E5E5E5] rounded bg-[#FAFAFA] px-4 text-center">
-                      No company has reached the 5-offer privacy threshold yet.
-                    </div>
-                  ) : (
-                    <div className="h-56 w-full">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={analytics.companyStats}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#E5E5E5" vertical={false} />
-                          <XAxis dataKey="companyName" tick={{ fontSize: 11, fill: '#737373' }} />
-                          <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#737373' }} />
-                          <Tooltip />
-                          <Bar dataKey="accepted" fill="#16A34A" name="Accepted" />
-                          <Bar dataKey="joined" fill="#F97316" name="Joined" />
-                          <Bar dataKey="declined" fill="#DC2626" name="Declined" />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-                  )}
-                </div>
-
-                <div className="bg-white border border-[#E5E5E5] rounded p-5 space-y-4">
-                  <h2 className="text-sm font-semibold text-[#171717]">
-                    Branch-Wise Outcomes (5+ Offers)
-                  </h2>
-                  {(analytics?.branchStats || []).length === 0 ? (
-                    <div className="h-56 flex items-center justify-center text-xs text-[#737373] border border-dashed border-[#E5E5E5] rounded bg-[#FAFAFA] px-4 text-center">
-                      No branch has reached the 5-offer privacy threshold yet.
-                    </div>
-                  ) : (
-                    <div className="h-56 w-full">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={analytics.branchStats}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#E5E5E5" vertical={false} />
-                          <XAxis dataKey="branch" tick={{ fontSize: 11, fill: '#737373' }} />
-                          <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#737373' }} />
-                          <Tooltip />
-                          <Bar dataKey="accepted" fill="#16A34A" name="Accepted" />
-                          <Bar dataKey="joined" fill="#F97316" name="Joined" />
-                          <Bar dataKey="declined" fill="#DC2626" name="Declined" />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-                  )}
-                </div>
-              </div>
+              <PlacementOutcomeCharts
+                companyStats={analytics?.companyStats || []}
+                branchStats={analytics?.branchStats || []}
+              />
             </div>
           )}
 

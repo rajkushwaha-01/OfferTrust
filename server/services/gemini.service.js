@@ -10,6 +10,8 @@ const {
 
 // In-memory cache keyed by SHA-256 of the file buffer
 const geminiCache = new Map(); // key: sha256 hex, value: { data, model, status }
+const geminiClientCacheScopes = new WeakMap();
+let nextGeminiClientCacheScope = 1;
 const CACHE_MAX_SIZE = 500;
 
 const nullableNumber = z.preprocess((val) => {
@@ -65,6 +67,15 @@ function getGeminiClient(clientOverride) {
     return null;
   }
   return new GoogleGenAI({ apiKey });
+}
+
+function getGeminiCacheScope(clientOverride) {
+  if (!clientOverride) return 'configured';
+  if (!geminiClientCacheScopes.has(clientOverride)) {
+    geminiClientCacheScopes.set(clientOverride, nextGeminiClientCacheScope);
+    nextGeminiClientCacheScope += 1;
+  }
+  return `override-${geminiClientCacheScopes.get(clientOverride)}`;
 }
 
 async function callModelOnce(client, modelName, base64Data, mimeType, retryHint = '') {
@@ -125,6 +136,7 @@ async function extractOfferFromDocument(filePath, mimeType, clientOverride = nul
 
   let base64Data;
   let fileHash;
+  let cacheKey;
   try {
     const fileBuf = await fs.promises.readFile(filePath);
     // Never log base64Data or rawText — document content must stay private
@@ -132,8 +144,9 @@ async function extractOfferFromDocument(filePath, mimeType, clientOverride = nul
 
     // Hash-based cache: skip Gemini call for identical file content
     fileHash = crypto.createHash('sha256').update(fileBuf).digest('hex');
-    if (geminiCache.has(fileHash)) {
-      const cached = geminiCache.get(fileHash);
+    cacheKey = `${modelName}:${getGeminiCacheScope(clientOverride)}:${fileHash}`;
+    if (geminiCache.has(cacheKey)) {
+      const cached = geminiCache.get(cacheKey);
       return { ok: true, status: 'cache_hit', model: cached.model, data: cached.data, error: '' };
     }
   } catch (err) {
@@ -162,11 +175,11 @@ async function extractOfferFromDocument(filePath, mimeType, clientOverride = nul
       const validated = geminiExtractionSchema.safeParse(parsedJson);
       if (validated.success) {
         // Populate cache before returning
-        if (fileHash) {
+        if (cacheKey) {
           if (geminiCache.size >= CACHE_MAX_SIZE) {
             geminiCache.delete(geminiCache.keys().next().value);
           }
-          geminiCache.set(fileHash, { data: validated.data, model: modelName });
+          geminiCache.set(cacheKey, { data: validated.data, model: modelName });
         }
         return {
           ok: true,
@@ -176,7 +189,7 @@ async function extractOfferFromDocument(filePath, mimeType, clientOverride = nul
           error: '',
         };
       }
-      lastError = validated.error.errors
+      lastError = validated.error.issues
         .map((e) => `${e.path.join('.')}: ${e.message}`)
         .join('; ');
     } catch (err) {

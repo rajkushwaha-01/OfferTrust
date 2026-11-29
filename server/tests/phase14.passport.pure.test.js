@@ -81,6 +81,16 @@ test('editing a disclosed claim fails commitment verification', () => {
   assert.match(result.reason, /does not match its commitment/);
 });
 
+test('changing the presentation ID invalidates the signed proof', () => {
+  const { presentation, publicKey } = fixture();
+  const swapped = structuredClone(presentation);
+  swapped.presentationId = 'b'.repeat(32);
+
+  const result = verifyPresentationProof(swapped, publicKey);
+  assert.equal(result.valid, false);
+  assert.match(result.reason, /presentation signature is invalid/i);
+});
+
 test('a different Ed25519 public key fails passport signature verification', () => {
   const { presentation } = fixture();
   const wrongKey = crypto.generateKeyPairSync('ed25519').publicKey

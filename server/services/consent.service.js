@@ -22,15 +22,17 @@ const SHAREABLE_OFFER_FIELDS = [
 
 function isCandidateOwnerOfOffer(offer, user) {
   return (
-    (offer.candidateId && offer.candidateId.equals(user._id)) ||
-    offer.candidateEmail === user.email.toLowerCase()
+    offer.candidateId &&
+    offer.candidateId.equals(user._id) &&
+    (offer.source !== 'issued' || user.emailVerified)
   );
 }
 
 function isCandidateOwnerOfConsent(consent, user) {
   return (
-    (consent.candidateId && consent.candidateId.equals(user._id)) ||
-    consent.candidateEmail === user.email.toLowerCase()
+    user.emailVerified &&
+    consent.candidateId &&
+    consent.candidateId.equals(user._id)
   );
 }
 
@@ -93,17 +95,19 @@ async function searchCandidateForHr(hrUser, emailQuery) {
     throw new AppError('Candidate email is required', 400);
   }
 
-  const candidate = await User.findOne({ email, role: 'candidate' })
-    .select('name email')
+  const candidate = await User.findOne({ email, role: 'candidate', emailVerified: true })
+    .select('name email emailVerified')
     .lean();
 
-  const offers = await Offer.find({
-    candidateEmail: email,
-    'privacy.visibility': { $ne: 'private' },
-  })
-    .select('offerId verificationStatus source privacy.visibility')
-    .sort({ createdAt: -1 })
-    .lean();
+  const offers = candidate
+    ? await Offer.find({
+        candidateId: candidate._id,
+        'privacy.visibility': { $ne: 'private' },
+      })
+        .select('offerId verificationStatus source privacy.visibility')
+        .sort({ createdAt: -1 })
+        .lean()
+    : [];
 
   if (!candidate && offers.length === 0) {
     return {
@@ -164,6 +168,7 @@ async function createConsentRequest(
   const candidateUser = await User.findOne({
     email: cleanEmail,
     role: 'candidate',
+    emailVerified: true,
   }).select('_id email');
 
   const reqDoc = await ConsentRequest.create({
@@ -207,12 +212,10 @@ async function createConsentRequest(
 }
 
 async function listCandidateConsentRequests(candidateUser) {
-  const list = await ConsentRequest.find({
-    $or: [
-      { candidateId: candidateUser._id },
-      { candidateEmail: candidateUser.email.toLowerCase() },
-    ],
-  }).sort({ createdAt: -1 });
+  if (!candidateUser.emailVerified) return [];
+  const list = await ConsentRequest.find({ candidateId: candidateUser._id }).sort({
+    createdAt: -1,
+  });
 
   await syncExpiredGrants(list);
   return list.map((r) => r.toJSON());

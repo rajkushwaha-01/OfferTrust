@@ -5,6 +5,11 @@ export async function registerUser(payload) {
   return data.data.user;
 }
 
+export async function resendEmailVerification(email) {
+  const { data } = await api.post('/auth/resend-verification', { email });
+  return data;
+}
+
 export async function loginUser(payload) {
   const { data } = await api.post('/auth/login', payload);
   return data.data.user;

@@ -53,6 +53,7 @@ test('POST /api/auth/register creates candidate, hashes password, sets httpOnly 
   assert.equal(res.body.success, true);
   assert.equal(res.body.data.user.email, 'aarav@example.edu');
   assert.equal(res.body.data.user.role, 'candidate');
+  assert.equal(res.body.data.user.emailVerified, false);
   assert.equal(res.body.data.user.passwordHash, undefined);
 
   const cookies = res.headers['set-cookie'];
@@ -61,6 +62,7 @@ test('POST /api/auth/register creates candidate, hashes password, sets httpOnly 
 
   const meRes = await agent.get('/api/auth/me').expect(200);
   assert.equal(meRes.body.data.user.email, 'aarav@example.edu');
+  assert.equal(meRes.body.data.user.emailVerified, false);
 });
 
 test('POST /api/auth/register blocks platform_admin self-registration and duplicate emails', async () => {
@@ -71,6 +73,16 @@ test('POST /api/auth/register blocks platform_admin self-registration and duplic
       email: 'rogue@example.com',
       password: 'StrongPassword123',
       role: 'platform_admin',
+    })
+    .expect(400);
+
+  await request(app)
+    .post('/api/auth/register')
+    .send({
+      name: 'Self-Appointed Coordinator',
+      email: 'tpo@example.edu',
+      password: 'StrongPassword123',
+      role: 'placement_coordinator',
     })
     .expect(400);
 

@@ -68,7 +68,7 @@ function verifyFileMagicBytes(req, _res, next) {
       fs.unlink(filePath, () => {});
       return next(new AppError('File content does not match its declared type', 400));
     }
-  } catch (err) {
+  } catch (_err) {
     if (fd !== undefined) {
       try { fs.closeSync(fd); } catch (_) {}
     }

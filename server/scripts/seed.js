@@ -14,31 +14,27 @@
  *   node server/scripts/seed.js --clean --confirm # Removes all synthetic demo data
  */
 
-const crypto = require('crypto');
-const fs = require('fs');
-const path = require('path');
 const bcrypt = require('bcrypt');
+const mongoose = require('mongoose');
 const { validateRequiredEnv, env } = require('../config/env');
 const { connectDB } = require('../config/db');
 
 // Models
-const { User, ROLES } = require('../models/User');
+const { User } = require('../models/User');
 const { Company } = require('../models/Company');
 const { HrInvite } = require('../models/HrInvite');
-const { Offer, OFFER_STATUSES, VERIFICATION_STATUSES } = require('../models/Offer');
+const { Offer } = require('../models/Offer');
 const { VerificationReport } = require('../models/VerificationReport');
 const { ConsentRequest } = require('../models/ConsentRequest');
 const { FraudReport } = require('../models/FraudReport');
 const { BlacklistEntry } = require('../models/BlacklistEntry');
 const { Appeal } = require('../models/Appeal');
 const { Notification } = require('../models/Notification');
-const { AuditLog } = require('../models/AuditLog');
 
 // Services
 const { generateOfficialOfferPdf } = require('../services/pdf.service');
 const { appendAuditLog, verifyAuditChainIntegrity } = require('../services/audit.service');
 const { sha256Buffer } = require('../services/hash.service');
-const { OFFER_DOCS_DIR } = require('../config/upload');
 
 const DEMO_PASSWORD = 'DemoPass@2026';
 const DEMO_TAG = 'OFFERTRUST_DEMO_2026';
@@ -1180,6 +1176,7 @@ async function seedDatabase() {
       {
         name: cand.name,
         email: cand.email,
+        emailVerified: true,
         passwordHash,
         role: 'candidate',
         hrApprovalStatus: 'not_applicable',
@@ -1199,7 +1196,7 @@ async function seedDatabase() {
   // E. Placement Coordinator (1 TPO)
   // -------------------------------------------------------------------------
   console.log('-> Seeding Placement Coordinator...');
-  const tpoUser = await User.findOneAndUpdate(
+  await User.findOneAndUpdate(
     { email: 'tpo@college.edu' },
     {
       name: 'Dr. Meera Iyer',
@@ -1271,7 +1268,7 @@ async function seedDatabase() {
 
     offerDocumentMap.set(spec.offerId, docMeta);
 
-    const offerDoc = await Offer.findOneAndUpdate(
+    await Offer.findOneAndUpdate(
       { offerId: spec.offerId },
       {
         offerId: spec.offerId,
@@ -1799,7 +1796,7 @@ async function seedDatabase() {
   );
 
   // Blacklist Entries (2 active, 1 revoked)
-  const blEntry1 = await BlacklistEntry.findOneAndUpdate(
+  await BlacklistEntry.findOneAndUpdate(
     { entryCode: 'BL-881290' },
     {
       entryCode: 'BL-881290',
@@ -1910,6 +1907,8 @@ async function seedDatabase() {
 // ---------------------------------------------------------------------------
 
 async function cleanDemoData() {
+  assertSafeCleanupTarget(env.NODE_ENV, mongoose.connection.name);
+
   console.log('================================================================');
   console.log('   OFFERTRUST: CLEANING SYNTHETIC DEMO DATASET                 ');
   console.log('================================================================');
@@ -1928,18 +1927,20 @@ async function cleanDemoData() {
     ...DEMO_COMPANIES.map((c) => c.officialDomain),
   ];
 
-  console.log(`Purging records matching ${demoEmails.length} demo accounts and ${demoDomains.length} domains...`);
-
-  await Offer.deleteMany({
+  const demoOfferFilter = {
     $or: [
       { candidateEmail: { $in: demoEmails } },
       { officialDomain: { $in: demoDomains } },
-      { offerId: /^OT-(2026|UP-2026)-/ },
     ],
-  });
+  };
+  const demoOffers = await Offer.find(demoOfferFilter).select('offerId').lean();
+  const demoOfferIds = demoOffers.map(({ offerId }) => offerId);
+  console.log(`Purging records matching ${demoEmails.length} demo accounts and ${demoDomains.length} domains...`);
+
+  await Offer.deleteMany(demoOfferFilter);
 
   await VerificationReport.deleteMany({
-    offerId: /^OT-(2026|UP-2026)-/,
+    offerId: { $in: demoOfferIds },
   });
 
   await ConsentRequest.deleteMany({
@@ -1947,15 +1948,15 @@ async function cleanDemoData() {
   });
 
   await FraudReport.deleteMany({
-    reportCode: /^FR-2026-/,
+    reportCode: { $in: ['FR-2026-1001', 'FR-2026-1002', 'FR-2026-1003'] },
   });
 
   await BlacklistEntry.deleteMany({
-    entryCode: /^BL-881/,
+    entryCode: { $in: ['BL-881290', 'BL-881291', 'BL-881292'] },
   });
 
   await Appeal.deleteMany({
-    appealCode: /^AP-2026-/,
+    appealCode: { $in: ['AP-2026-001', 'AP-2026-002'] },
   });
 
   await Notification.deleteMany({
@@ -1963,7 +1964,7 @@ async function cleanDemoData() {
   });
 
   await HrInvite.deleteMany({
-    inviteCode: /^OT-INV-DEMO-/,
+    inviteCode: 'OT-INV-DEMO-ACME',
   });
 
   await Company.deleteMany({
@@ -1974,8 +1975,19 @@ async function cleanDemoData() {
     email: { $in: demoEmails },
   });
 
-  console.log('✓ Synthetic demo records successfully removed.');
-  console.log('✓ Real user records and production database remain completely untouched.\n');
+  console.log('✓ Synthetic demo records successfully removed.\n');
+}
+
+function assertSafeCleanupTarget(nodeEnv, databaseName) {
+  const normalizedName = String(databaseName || '').toLowerCase();
+  if (
+    nodeEnv === 'production' ||
+    (!normalizedName.includes('demo') && !normalizedName.includes('test'))
+  ) {
+    throw new Error(
+      'Refusing demo cleanup: use a non-production MongoDB database whose name contains "demo" or "test".'
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -2039,4 +2051,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { seedDatabase, cleanDemoData };
+module.exports = { seedDatabase, cleanDemoData, assertSafeCleanupTarget };

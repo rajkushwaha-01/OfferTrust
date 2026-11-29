@@ -158,12 +158,14 @@ test('Reused Offer ID, exact (candidate, company, role), and fuzzy matching work
     email: 'rohan@college.edu',
     passwordHash: 'hash',
     role: 'candidate',
+    emailVerified: true,
   });
   const candB = await User.create({
     name: 'Sneha Rao',
     email: 'sneha@college.edu',
     passwordHash: 'hash',
     role: 'candidate',
+    emailVerified: true,
   });
 
   await Offer.create({

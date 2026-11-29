@@ -43,19 +43,43 @@ test.afterEach(async () => {
 
 test('Placement Coordinator analytics suppress groups < 5 offers and never expose individual records', async () => {
   const coordinatorAgent = request.agent(app);
-  await coordinatorAgent
+  const coordinatorRegistration = await coordinatorAgent
     .post('/api/auth/register')
     .send({
       name: 'Placement Officer',
       email: 'tpo@college.edu',
       password: 'Password123',
-      role: 'placement_coordinator',
+      role: 'candidate',
       collegeName: 'Demo Engineering College',
     })
     .expect(201);
+  await coordinatorAgent
+    .patch(
+      `/api/auth/users/${coordinatorRegistration.body.data.user._id}/placement-coordinator`
+    )
+    .expect(403);
+
+  const passwordHash = await bcrypt.hash('RootPass123', 10);
+  await User.create({
+    name: 'Platform Admin',
+    email: 'root@offertrust.local',
+    passwordHash,
+    role: 'platform_admin',
+  });
+  const platformAgent = request.agent(app);
+  await platformAgent
+    .post('/api/auth/login')
+    .send({ email: 'root@offertrust.local', password: 'RootPass123' })
+    .expect(200);
+  const grantedRole = await platformAgent
+    .patch(
+      `/api/auth/users/${coordinatorRegistration.body.data.user._id}/placement-coordinator`
+    )
+    .expect(200);
+  assert.equal(grantedRole.body.data.user.role, 'placement_coordinator');
 
   const candAgent = request.agent(app);
-  await candAgent
+  const candidateReg = await candAgent
     .post('/api/auth/register')
     .send({
       name: 'Student CSE',
@@ -65,12 +89,17 @@ test('Placement Coordinator analytics suppress groups < 5 offers and never expos
       branch: 'CSE',
     })
     .expect(201);
+  await User.updateOne(
+    { _id: candidateReg.body.data.user._id },
+    { $set: { emailVerified: true } }
+  );
 
-  await User.create({
+  const eceCandidate = await User.create({
     name: 'Student ECE',
     email: 'ece.student@college.edu',
     passwordHash: 'hash',
     role: 'candidate',
+    emailVerified: true,
     profile: { branch: 'ECE' },
   });
 
@@ -81,6 +110,7 @@ test('Placement Coordinator analytics suppress groups < 5 offers and never expos
       offerId: `OT-2026-BIG00${i}`,
       source: 'issued',
       companyName: 'BigCorp Systems',
+      candidateId: candidateReg.body.data.user._id,
       candidateEmail: 'cse.student@college.edu',
       jobRole: 'Software Engineer',
       location: 'Bengaluru',
@@ -99,6 +129,7 @@ test('Placement Coordinator analytics suppress groups < 5 offers and never expos
       offerId: `OT-2026-SML00${i}`,
       source: 'issued',
       companyName: 'SmallStartup Secret',
+      candidateId: eceCandidate._id,
       candidateEmail: 'ece.student@college.edu',
       jobRole: 'Developer',
       location: 'Pune',
@@ -144,19 +175,6 @@ test('Placement Coordinator analytics suppress groups < 5 offers and never expos
   assert.equal(candDash.body.data.analytics.kpis.verifiedOffers, 6);
 
   // Platform Admin dashboard real stats
-  const passwordHash = await bcrypt.hash('RootPass123', 10);
-  await User.create({
-    name: 'Platform Admin',
-    email: 'root@offertrust.local',
-    passwordHash,
-    role: 'platform_admin',
-  });
-  const platformAgent = request.agent(app);
-  await platformAgent
-    .post('/api/auth/login')
-    .send({ email: 'root@offertrust.local', password: 'RootPass123' })
-    .expect(200);
-
   const adminDash = await platformAgent.get('/api/analytics/dashboard').expect(200);
   assert.equal(adminDash.body.data.analytics.kpis.totalOffers, 9);
   assert.equal(adminDash.body.data.analytics.kpis.issuedOffers, 9);

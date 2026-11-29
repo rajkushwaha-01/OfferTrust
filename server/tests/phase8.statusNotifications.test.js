@@ -100,7 +100,7 @@ async function setupIssuedOffers() {
     .expect(200);
 
   const candAgent = request.agent(app);
-  await candAgent
+  const candReg = await candAgent
     .post('/api/auth/register')
     .send({
       name: 'Kiran Das',
@@ -109,6 +109,10 @@ async function setupIssuedOffers() {
       role: 'candidate',
     })
     .expect(201);
+  await User.updateOne(
+    { _id: candReg.body.data.user._id },
+    { $set: { emailVerified: true } }
+  );
 
   const basePayload = {
     candidateEmail: 'kiran@edu.org',

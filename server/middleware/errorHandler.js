@@ -10,7 +10,7 @@ function errorHandler(err, _req, res, _next) {
   if (err instanceof ZodError) {
     statusCode = 400;
     message = 'Validation failed';
-    details = err.errors.map((issue) => ({
+    details = err.issues.map((issue) => ({
       field: issue.path.join('.'),
       message: issue.message,
     }));

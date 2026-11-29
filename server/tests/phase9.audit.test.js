@@ -12,7 +12,10 @@ const app = require('../app');
 const { User } = require('../models/User');
 const { Company } = require('../models/Company');
 const { AuditLog } = require('../models/AuditLog');
-const { appendAuditLog } = require('../services/audit.service');
+const {
+  appendAuditLog,
+  verifyAuditChainIntegrity,
+} = require('../services/audit.service');
 
 let mongod;
 
@@ -34,6 +37,26 @@ test.afterEach(async () => {
     Company.deleteMany({}),
     AuditLog.deleteMany({}),
   ]);
+});
+
+test('concurrent audit appends allocate unique sequences and preserve the hash chain', async () => {
+  await Promise.all(
+    Array.from({ length: 16 }, (_, index) =>
+      appendAuditLog({
+        actorRole: 'system',
+        action: 'CONCURRENT_TEST',
+        entityType: 'Test',
+        entityId: `concurrent-${index}`,
+      })
+    )
+  );
+
+  const entries = await AuditLog.find().sort({ sequence: 1 }).lean();
+  assert.deepEqual(
+    entries.map(({ sequence }) => sequence),
+    Array.from({ length: 16 }, (_, index) => index + 1)
+  );
+  assert.equal((await verifyAuditChainIntegrity()).valid, true);
 });
 
 test('Audit log records logins, enforces append-only (no update/delete routes), scopes by role, and detects tampering', async () => {

@@ -9,7 +9,7 @@
 ![Google Gemini](https://img.shields.io/badge/Google_Gemini-Flash-4285F4?logo=googlegemini&logoColor=white)
 ![PDFKit](https://img.shields.io/badge/PDFKit-QR_Enabled-F97316)
 ![JWT](https://img.shields.io/badge/Auth-httpOnly_JWT-171717)
-![Tests](https://img.shields.io/badge/Tests-19%2F19_Passing-16A34A)
+![Tests](https://img.shields.io/badge/Tests-58%2F58_Passing-16A34A)
 ![License](https://img.shields.io/badge/license-ISC-blue)
 
 ---
@@ -59,14 +59,14 @@ Following a strict hackathon evaluation audit, the OfferTrust codebase underwent
 
 | Signal / Area | Initial Audit Finding | Remediation Applied | Status |
 | :--- | :--- | :--- | :---: |
-| **Code Splitting & Bundle Size** | Monolithic JS bundle (`964.42 kB`) triggering Vite chunk warnings | Implemented `React.lazy()` and `Suspense` across all 18 routes in `App.jsx`. Bundle dropped to **264.17 kB** (main chunk) with isolated page chunks | ✅ Fixed |
-| **Accessibility (A11y)** | 7 total ARIA/accessibility attributes; missing labels on icon buttons, alerts, and tables | Added `role="alert"`, `aria-live="polite"` on message banners, `scope="col"` on table headers, `aria-label`s on icon buttons, skip-to-content anchor, and `aria-describedby` on auth forms | ✅ Fixed |
+| **Code Splitting & Bundle Size** | Dashboard route bundled Recharts into a 406.40 kB page chunk | Routes use `React.lazy()` and `Suspense`; charts now load from a separate lazy chunk. Latest build: 265.05 kB entry, 8.73 kB DashboardHome, 397.53 kB charts (loaded only on dashboards) | ✅ Fixed |
+| **Accessibility (A11y)** | Authentication forms and public pages lacked consistent skip navigation, input labels, focus treatment, and automated checks | Added shared skip links, labels, visible keyboard focus, live status/error regions, stronger status contrast, and axe checks for five core pages (`5/5`) | ✅ Fixed |
 | **Upload Security** | Multer MIME-only header checking without byte signature verification | Implemented `verifyFileMagicBytes` middleware reading magic byte headers (`%PDF`, `\x89PNG`, `\xFF\xD8\xFF`) before processing files | ✅ Fixed |
 | **Route & Param Validation** | Missing Zod body validation on `/upload-verify` and unvalidated ObjectId params | Added `uploadVerifyBodySchema` and `validateObjectIdParam` across company, consent, governance, and notification routes | ✅ Fixed |
-| **Gemini AI Hardening** | No API call timeouts, potential re-analysis of duplicate files, unhardened system prompt | Added 30s `Promise.race` timeout, SHA-256 in-memory caching (skips repeat calls), zero doc logging policy, and hardened anti-prompt-injection system prompt | ✅ Fixed |
+| **Gemini AI Hardening** | No API call timeouts, potential re-analysis of duplicate files, unhardened system prompt | Added 30s `Promise.race` timeout, model/file/client-scoped SHA-256 in-memory caching, zero document logging, and hardened anti-prompt-injection system prompt | ✅ Fixed |
 | **Offer Lifecycle** | Missing `'Expired'` offer status in schema | Added `'Expired'` to `OFFER_STATUSES` in `Offer.js` and compound DB indexes for high-speed queries | ✅ Fixed |
-| **Testing Portability** | Integration tests hung in offline/sandbox environments due to memory-server binary downloads | Added standalone pure unit test suites (`phase9b.auditchain.pure.test.js`, `phase12.gemini.mock.test.js`, `phase13.features.pure.test.js` — **15/15 passing in 1.0s**) via `npm run test:unit` | ✅ Fixed |
-| **Linting & Hygiene** | No ESLint/Prettier configs; 45 orphaned test PDF artifacts left in storage | Added `.eslintrc.json` for server & client, `.prettierrc`, `.prettierignore`, lint npm scripts, and purged dead test artifacts | ✅ Fixed |
+| **Testing Portability** | Integration tests require MongoDB binaries from `mongodb-memory-server` | Fast suite now has **27/27 passing**; full server suite has **53/53 passing**; five axe page checks pass. CI runs lint, a11y tests, build, and server tests | ✅ Fixed |
+| **Linting & Hygiene** | ESLint was missing and lint scripts could not run | Added ESLint flat configs for server/client, root lint scripts, and removed the two empty unused files | ✅ Fixed |
 
 ---
 
@@ -195,7 +195,7 @@ sequenceDiagram
 1. Candidate (or HR) uploads a PDF/PNG/JPG via `POST /api/offers/upload-verify`.
 2. Backend computes SHA-256 hash and checks for exact hash matches against officially issued offers.
 3. `gemini.service.js` sends the document to Google Gemini (`GEMINI_MODEL`) with untrusted-input system instructions and parses output via Zod (with 1 automatic retry; falls back cleanly to `Pending Verification` if unavailable).
-4. `verification.service.js` evaluates deterministic fraud signals (payment demands, free HR email domains, company domain alignment, Offer ID registry match, salary math, signatory, urgency/formatting anomalies, prompt injection) into a `0–100` `fraudScore` and `Low` / `Medium` / `High` risk level.
+4. `verification.service.js` evaluates deterministic fraud signals (payment demands, free HR email domains, company domain alignment, Offer ID registry match, salary math, signatory, urgency/formatting anomalies, prompt injection) into a `0–100` `fraudScore` and `Low` / `Medium` / `High` risk level. An AI extraction or low fraud score alone never produces `Verified`; that status requires an exact issued-file hash or a matching issuer Offer ID/company record.
 5. `duplicate.service.js` checks exact hash, reused Offer ID, `(candidate, company, role)`, and fuzzy matches while redacting peer candidate details (`redacted: true`, `reference: null`) if the viewer is unauthorized.
 
 ### 4.4 Offer Passport: Selective Disclosure
@@ -204,7 +204,7 @@ Every official offer issued by a verified company receives a signed Offer Passpo
 
 Candidates open **My Passport**, select claims, preview exactly what will be shared, and create a QR/link presentation. Only selected claim names, values, and salts are included. Presentations expire within ten minutes, can be revoked, and are rate-limited. Changing an offer status creates a fresh signed passport and revokes existing presentations for that offer. Verifiers can scan or paste a presentation at `/passport/verify`; the browser fetches the company's public key and uses Web Crypto to verify both Ed25519 signatures and recompute each disclosed commitment. Verification attempts are recorded in the existing hash-chained audit log.
 
-This is **SD-JWT-style selective disclosure, not a standardized SD-JWT implementation and not zero-knowledge proof**. A disclosed value and its salt are visible to the verifier so the verifier can recompute its commitment. The full commitment list is signed, but undisclosed values and salts are not sent.
+This is **SD-JWT-style selective disclosure, not a standardized SD-JWT implementation and not a zero-knowledge proof**. A disclosed value and its salt are visible to the verifier so the verifier can recompute its commitment; this is not cryptographic proof that hides disclosed values. The full commitment list is signed, but undisclosed values and salts are not sent. The presentation ID is included in the presentation signature, and the online verification endpoint requires the submitted proof to match the stored presentation before reporting it active.
 
 ---
 
@@ -243,11 +243,12 @@ Uploaded documents are treated as **untrusted user-submitted evidence** in `serv
 
 ## 6. Data Models & Schemas
 
-All data is persisted in **MongoDB Atlas** via 11 Mongoose models (`server/models/`):
+All data is persisted in **MongoDB Atlas** via Mongoose models (`server/models/`):
 
 | Model | Collection | Key Fields & Purpose |
 |---|---|---|
-| `User` | `users` | `name`, `email` (unique), `passwordHash` (`select: false`), `role` (5 roles), `companyId`, `hrApprovalStatus`, `profile` (`collegeName`, `branch`, `rollNumber`, `graduationYear`, `department`, `designation`) |
+| `User` | `users` | `name`, `email` (unique), `emailVerified`, `passwordHash` (`select: false`), `role` (5 roles), `companyId`, `hrApprovalStatus`, `profile` (`collegeName`, `branch`, `rollNumber`, `graduationYear`, `department`, `designation`) |
+| `EmailVerificationToken` | `emailverificationtokens` | `userId`, hashed one-time token, 24-hour `expiresAt`; raw verification tokens are never stored |
 | `Company` | `companies` | `entityCode` (`ENT-*`), `name`, `officialDomain` (unique, corporate-only), `verificationDocument` (private `storedName` stripped in `toJSON`), `verificationStatus` (`pending`/`verified`/`rejected`), `isBlacklisted` |
 | `HrInvite` | `hrinvites` | `companyId`, `email`, `inviteCode` (`OT-INV-*`), `status`, `expiresAt` |
 | `Offer` | `offers` | `offerId` (`OT-*` / `OT-UP-*`), `source` (`issued`/`uploaded`), `companyId`, `candidateId`, `candidateEmail`, `ctc`, `fixedSalary`, `variableSalary`, `status` (`Offered`/`Accepted`/`Declined`/`Withdrawn`/`Joined`), `statusHistory`, `verificationStatus`, `document.sha256Hash`, `qrPayloadUrl`, `privacy` (`visibility`, `hiddenFields`) |
@@ -265,10 +266,10 @@ All data is persisted in **MongoDB Atlas** via 11 Mongoose models (`server/model
 
 | Role | Capabilities | Backend Enforcement |
 |---|---|---|
-| **Candidate** | Upload & verify offers, view AI reports, accept/decline offers, compare offers, configure per-offer privacy & field visibility, approve/deny/revoke HR consent, report fraud, submit appeals | `authorize('candidate')`, owner checks via `candidateId` / `candidateEmail`, field-level masking |
+| **Candidate** | Upload & verify offers, view AI reports, accept/decline offers, compare offers, configure per-offer privacy & field visibility, approve/deny/revoke HR consent, report fraud, submit appeals | `authorize('candidate')`, ownership bound to `candidateId` after email verification, field-level masking |
 | **HR** | Link to company / redeem invite, issue official QR offers, view company register, mark `Withdrawn`/`Joined`, verify uploaded offers, search candidates by email & request consent, report fraud, submit appeals | `authorize('hr')`, `requireVerifiedHrCompany` (verified + non-blacklisted company & `hrApprovalStatus === 'approved'`) |
 | **Company Admin** | Register/update company & upload docs, invite & approve/reject HR users, view company offers & company audit logs, submit appeals | `authorize('company_admin')`, strict `companyId` isolation on HR & audit management |
-| **Placement Coordinator** | View aggregated company-wise and branch-wise placement counts (`Accepted`, `Declined`, `Joined`) | `authorize('placement_coordinator')`, **`MIN_PLACEMENT_GROUP_SIZE = 5`** suppression; zero individual records exposed |
+| **Placement Coordinator** | View aggregated company-wise and branch-wise placement counts (`Accepted`, `Declined`, `Joined`) | Platform Admin grants the role; `authorize('placement_coordinator')`, **`MIN_PLACEMENT_GROUP_SIZE = 5`** suppression; zero individual records exposed |
 | **Platform Admin** | Approve/reject companies, investigate fraud reports, manage blacklist & revocations, review appeals, view global audit logs & verify chain integrity, view platform funnel | `authorize('platform_admin')`, blocked from public self-registration |
 
 ---
@@ -297,8 +298,11 @@ Copy-Item .env.example server\.env
 # macOS / Linux:
 # cp .env.example server/.env
 
-# Edit server/.env with your real MONGODB_URI and JWT_SECRET; set GEMINI_API_KEY
-# if using AI extraction. Set a separate PASSPORT_ENCRYPTION_KEY for production.
+# Edit server/.env with your real MONGODB_URI, JWT_SECRET, and SMTP settings.
+# Candidate registration requires working SMTP delivery when
+# EMAIL_VERIFICATION_REQUIRED=true (the default).
+# Set GEMINI_API_KEY if using AI extraction and a separate PASSPORT_ENCRYPTION_KEY
+# for production.
 
 # 3. Install dependencies
 npm --prefix server install
@@ -314,13 +318,29 @@ npm --prefix client run dev
 
 *(Note: `client/vite.config.js` proxies `/api/*` to `http://localhost:5000`, ensuring `httpOnly` cookies work seamlessly in local development.)*
 
-### 8.3 Optional Manual Demo Seed
+For deployed environments with email verification enabled, configure a working SMTP provider, `SMTP_FROM`, and an externally reachable HTTPS `API_BASE_URL` so verification links can be delivered and confirmed. `EMAIL_VERIFICATION_REQUIRED=false` is a demo-only shortcut: it skips mailbox ownership proof, immediately marks new candidates verified, and can expose offers addressed to an email the registrant does not control. The server refuses to start with this setting in production.
 
-`server/scripts/seed.js` is **never** imported or executed automatically by the application. To populate demo accounts for all 5 roles and a sample verified offer (`OT-2026-849201`):
+### 8.3 Deploying UI and API together on Render
+
+The root [render.yaml](./render.yaml) creates one Render web service. Its build installs both apps and builds the Vite frontend; Express serves `client/dist` and the `/api/*` endpoints from the same origin. Client requests use relative `/api` URLs, so no separate frontend service or cross-origin API URL is needed. Render's `RENDER_EXTERNAL_URL` is used by default for CORS, QR links, and email-verification links; configure `CLIENT_URL`, `PUBLIC_APP_URL`, or `API_BASE_URL` explicitly only if you use a custom domain.
+
+1. Push this repository to GitHub and create a Render Blueprint from it.
+2. Provide `MONGODB_URI` for a MongoDB Atlas database and deploy. Keep Atlas credentials private; Atlas network access must permit the Render service to connect.
+3. Configure an SMTP provider in the Render service environment (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM`) before relying on candidate registration. Email verification remains enabled in production.
+4. Optionally add `GEMINI_API_KEY`. `JWT_SECRET` and `PASSPORT_ENCRYPTION_KEY` are generated by the blueprint; keep them stable across deploys so existing sessions and encrypted passport keys remain usable.
+5. In Render, add a custom domain to this same web service and enable its managed TLS certificate. The frontend and API will then use that one hostname.
+
+The blueprint uses Render's free web-service plan and does **not** configure persistent storage. Uploaded offer and company documents are stored on the server filesystem, which Render's free service can replace or clear during restarts/deploys. This is suitable for a disposable demo only; use a persistent disk on a supported paid plan or migrate uploads to durable object storage before keeping real documents or production data. MongoDB remains external and is not affected by this filesystem limitation.
+
+### 8.4 Optional Manual Demo Seed
+
+`server/scripts/seed.js` is **never** imported or executed automatically. It requires `--confirm` before writing demo accounts and sample offers; no seed data is included automatically:
 
 ```bash
-node server/scripts/seed.js
+node server/scripts/seed.js --confirm
 ```
+
+Cleanup requires `--clean --confirm`, `NODE_ENV` other than `production`, and a MongoDB database name containing `demo` or `test`. Cleanup also removes only known demo identities/domains and exact demo record codes. Never point it at production data.
 
 Seeded accounts (password for all: `DemoPass@2026`):
 - **Platform Admin:** `admin@offertrust.demo`
@@ -339,14 +359,21 @@ All variables are defined in `.env.example` and `server/.env.example` and loaded
 |---|---|---|---|
 | `PORT` | Express API listening port | `5000` | Optional (default `5000`) |
 | `NODE_ENV` | Runtime mode (`development`, `production`, `test`) | `development` | Optional |
-| `CLIENT_URL` | Allowed CORS origin for the React frontend | `http://localhost:5173` | Optional (default `http://localhost:5173`) |
+| `CLIENT_URL` | Allowed CORS origin for the React frontend | `http://localhost:5173` | Optional (defaults to Render's `RENDER_EXTERNAL_URL` on Render, otherwise `http://localhost:5173`) |
 | `MONGODB_URI` | MongoDB Atlas connection string | `mongodb+srv://user:pass@cluster.mongodb.net/offertrust` | ✅ |
 | `JWT_SECRET` | Secret key for signing `httpOnly` JWT cookies | `64_char_random_hex_string` | ✅ |
 | `JWT_EXPIRES_IN` | JWT session expiration duration | `7d` | Optional (default `7d`) |
 | `GEMINI_API_KEY` | Google Gemini API key for multimodal extraction | `AIza...` | Optional (falls back to `Pending Verification` if omitted) |
 | `GEMINI_MODEL` | Configurable Gemini model ID | `gemini-2.5-flash` | Optional (default `gemini-2.5-flash`) |
-| `PUBLIC_APP_URL` | Base URL embedded in generated offer QR codes | `http://localhost:5173` | Optional (default `http://localhost:5173`) |
+| `PUBLIC_APP_URL` | Base URL embedded in generated offer QR codes | `http://localhost:5173` | Optional (defaults to Render's `RENDER_EXTERNAL_URL` on Render, otherwise `http://localhost:5173`) |
 | `PASSPORT_ENCRYPTION_KEY` | Dedicated secret used to encrypt company Ed25519 private keys | `64_char_random_hex_string` | Recommended; falls back to a key derived from `JWT_SECRET` |
+| `API_BASE_URL` | Public base URL used by candidate email-verification links | `https://offertrust.onrender.com` | Optional (defaults to Render's `RENDER_EXTERNAL_URL`; override for a custom domain) |
+| `SMTP_HOST` | SMTP server hostname | `smtp.example.com` | Required when email verification is enabled |
+| `SMTP_PORT` | SMTP server port | `587` | Optional (default `587`) |
+| `SMTP_SECURE` | Use implicit TLS for SMTP | `false` | Optional (port `465` implies TLS) |
+| `SMTP_USER` / `SMTP_PASS` | SMTP authentication credentials (configure both or neither) | provider credentials | Optional |
+| `SMTP_FROM` | Verified sender address for verification email | `OfferTrust <no-reply@example.com>` | Required when email verification is enabled |
+| `EMAIL_VERIFICATION_REQUIRED` | Require candidate mailbox verification; defaults to `true`. `false` bypasses SMTP only for non-production demos and marks candidates verified immediately | `true` | Optional; production must use `true` |
 
 ---
 
@@ -356,8 +383,12 @@ All variables are defined in `.env.example` and `server/.env.example` and loaded
 
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
-| `POST` | `/api/auth/register` | Public (rate-limited) | Register `candidate`, `hr`, `company_admin`, or `placement_coordinator` |
+| `POST` | `/api/auth/register` | Public (rate-limited) | Register `candidate`, `hr`, or `company_admin` |
+| `PATCH` | `/api/auth/users/:userId/placement-coordinator` | `platform_admin` | Grant the Placement Coordinator role to an existing account |
 | `POST` | `/api/auth/login` | Public (rate-limited) | Authenticate, set `httpOnly` JWT cookie, log `USER_LOGIN` |
+| `GET` | `/api/auth/verify-email?token=...` | Public (rate-limited) | Show a confirmation page for a candidate mailbox token |
+| `POST` | `/api/auth/verify-email` | Public (rate-limited) | Confirm a candidate mailbox; the one-time token expires after 24 hours and links offers addressed to that email |
+| `POST` | `/api/auth/resend-verification` | Public (rate-limited) | Resend a candidate verification link without revealing whether an account exists |
 | `POST` | `/api/auth/logout` | Public | Clear `offertrust_token` cookie |
 | `GET` | `/api/auth/me` | Authenticated | Return current user profile |
 | `PATCH` | `/api/auth/profile` | Authenticated | Update user name and role profile fields |
@@ -407,7 +438,7 @@ All variables are defined in `.env.example` and `server/.env.example` and loaded
 | `POST` | `/api/passports/presentations` | `candidate` | Create a short-lived, signed presentation for selected claim names |
 | `DELETE` | `/api/passports/presentations/:presentationId` | Owning `candidate` | Revoke a presentation |
 | `GET` | `/api/passports/presentations/:presentationId` | Public, rate-limited | Retrieve only the claims deliberately included in a live presentation |
-| `POST` | `/api/passports/presentations/:presentationId/verify` | Public, rate-limited | Record browser verification outcome and check expiry/revocation |
+| `POST` | `/api/passports/presentations/:presentationId/verify` | Public, rate-limited | Compare the submitted `presentation` proof with its stored payload and check expiry/revocation |
 
 ### 10.6 Consent, Notifications, Audit, Governance & Analytics
 
@@ -426,43 +457,42 @@ All variables are defined in `.env.example` and `server/.env.example` and loaded
 OfferTrust provides two testing tiers to ensure reliability across both isolated offline environments and full integration suites:
 
 ```bash
-# 1. Fast Pure Unit Tests (15 tests, ~1.0s, zero external dependencies / zero DB download)
+# 1. Fast server unit tests (27 tests; no MongoDB download)
 npm --prefix server run test:unit
-# or from root:
-npm test
 
-# 2. Full Integration Suite (11 test files covering all phases via mongodb-memory-server)
+# 2. Client axe accessibility checks (5 key pages)
+npm --prefix client run test:a11y
+
+# 3. Full server suite (53 tests via mongodb-memory-server)
 npm --prefix server test
 # or from root:
 npm run test:full
 
-# 3. Production Frontend Build (Code-split Vite build: 264 kB initial chunk)
+# 4. Production Frontend Build (lazy routes and charts)
 npm --prefix client run build
 # or from root:
 npm run build
 
-# 4. Code Quality & Linting
+# 5. Code Quality & Linting
 npm run lint
 ```
+
+GitHub Actions runs the same lint, accessibility, build, and server test checks in `.github/workflows/ci.yml`.
 
 ---
 
 ## 13. Hackathon Evaluation Criterion -> Evidence Mapping
 
-Every evaluation criterion is verified against concrete source code and automated tests:
+The six implementation signals below map directly to source and runnable checks:
 
-| Evaluation Signal | Exact Evidence File / Module | Implementation Details & Test Proof |
-| :--- | :--- | :--- |
-| **1. Code Quality** | `server/controllers/*`, `server/services/*`, `.eslintrc.json`, `.prettierrc` | Modular MVC pattern; centralized `AppError.js` & `errorHandler.js`; clean ESLint & Prettier rules; orphaned test artifacts purged. |
-| **2. Security & RBAC** | `server/middleware/auth.js`, `roles.js`, `company.js`, `upload.js`, `validate.js` | `httpOnly` JWT session; strict 5-role RBAC; `verifyFileMagicBytes` signature verification; Zod body + `ObjectId` validation; `noSqlSanitizer`; `helmet`; rate limiting; private disk downloads. |
-| **3. Efficiency & Caching** | `server/services/gemini.service.js`, `audit.service.js`, `client/src/App.jsx` | In-memory SHA-256 hash cache for Gemini (skips repeated API calls); cursor-based streaming for audit verification; compound DB indexes on `Offer` & `AuditLog`; React route code-splitting dropping bundle from 964 kB to **264 kB**. |
-| **4. Testing** | `server/tests/phase13.features.pure.test.js`, `phase12.gemini.mock.test.js`, `phase9b.auditchain.pure.test.js` | **15/15 passing fast unit tests** covering Gemini mock, fraud signals, audit hash chains, domain validation, NoSQL sanitizer, and upload magic bytes; 11 full integration suites. |
-| **5. Accessibility** | `client/src/layouts/DashboardLayout.jsx`, `LoginPage.jsx`, `MyOffersPage.jsx`, `OfferRegisterPage.jsx` | 36+ accessibility markers; skip-to-content anchor; `role="alert"` & `role="status"` with `aria-live="polite"`; `scope="col"` on data tables; `aria-label`s on icon buttons; `aria-describedby` error associations. |
-| **6. Problem Alignment** | `server/services/offer.service.js`, `verification.service.js`, `consent.service.js`, `governance.service.js` | End-to-end verified: 5-role auth, company verification, PDF+QR+SHA-256 issuance, Gemini fraud analysis, duplicate detection, field-level consent, public `/verify/:offerId`, fraud reports, blacklist, and appeals. |
-| **7. Google Services** | `server/services/gemini.service.js`, `server/prompts/offerExtraction.prompt.js` | Gemini 2.5 Flash multimodal extraction via `@google/genai`; 30s `Promise.race` timeout; 1x Zod retry; safe fallback to "Pending Verification"; prompt-injection defense; zero doc logging. |
-| **Innovation** | `server/services/audit.service.js`, `duplicate.service.js`, `analytics.service.js`, `client/src/pages/public/PublicVerifyPage.jsx` | SHA-256 hash-chained audit trail; fuzzy token & compensation duplicate detection; k-anonymous placement stats (`k >= 5`); client-side WebCrypto SHA-256 verification and in-browser QR decoding. |
-| **Documentation** | `README.md`, `.env.example`, `server/.env.example`, `package.json` | 17-section comprehensive documentation; environment variable reference; setup guide; architecture and sequence diagrams; criterion-to-file mapping. |
-| **Clean Runnability** | Root `package.json`, `npm run build`, `npm run test` | Single-command root setup (`npm run install:all`, `npm run build`, `npm test`); zero syntax errors across codebase. |
+| Signal | Evidence files | Test / command |
+|---|---|---|
+| **Code Quality** | `server/eslint.config.mjs`, `client/eslint.config.mjs`, root `package.json` | `npm run lint` |
+| **Security** | `server/services/passport.service.js`, `server/services/verification.service.js`, `server/services/auth.service.js`, `server/scripts/seed.js` | `npm --prefix server test` (passport substitution, issuer evidence, admin-only grant, and seed-safety regressions) |
+| **Efficiency** | `server/services/gemini.service.js`, `server/models/VerificationReport.js`, `server/services/audit.service.js`, `client/src/pages/DashboardHome.jsx` | `npm --prefix server test` (cache/status and concurrent audit tests); `npm --prefix client run build` |
+| **Testing** | `server/tests/`, `client/src/accessibility.a11y.test.jsx`, `.github/workflows/ci.yml` | `npm --prefix server test`, `npm --prefix client run test:a11y` |
+| **Accessibility** | `client/src/components/SkipLink.jsx`, `client/src/pages/auth/RegisterPage.jsx`, `client/src/pages/public/PassportVerifyPage.jsx`, `client/src/layouts/DashboardLayout.jsx` | `npm --prefix client run test:a11y` (5 pages) |
+| **Problem Alignment** | `server/services/offer.service.js`, `server/services/verification.service.js`, `server/services/consent.service.js`, `server/services/governance.service.js`, `server/services/passport.service.js` | `npm --prefix server test` (53 tests) |
 
 ---
 
@@ -472,13 +502,13 @@ Every evaluation criterion is verified against concrete source code and automate
 - **Upload Byte Verification:** In addition to MIME filtering, `verifyFileMagicBytes` inspects raw buffer signatures (`%PDF`, `\x89PNG`, `\xFF\xD8\xFF`) to prevent renamed executable uploads.
 - **NoSQL Injection & Input Validation:** Recursive `$` / `.` key stripping (`server/utils/sanitizer.js`) plus Zod schema validation and `validateObjectIdParam` on parameter routes.
 - **Private Document Storage:** All company docs, offer PDFs, and fraud evidence files are stored in `server/uploads/` with randomized `crypto.randomUUID()` filenames and served strictly via authorized controller checks—never via `express.static`.
-- **Privacy Guarantees:** Public `/verify/:offerId` never exposes candidate PII or compensation; Placement Coordinator analytics suppress groups `< 5` offers; duplicate warnings redact peer records (`redacted: true`, `reference: null`) for unauthorized viewers.
+- **Privacy Guarantees:** Candidate ownership of issued offers, passports, consent requests, and notifications is bound to the authenticated user ID only after mailbox verification; public `/verify/:offerId` never exposes candidate PII or compensation; Placement Coordinator analytics suppress groups `< 5` offers; duplicate warnings redact peer records (`redacted: true`, `reference: null`) for unauthorized viewers.
 - **Offer Passport Keys & Disclosure:** Company private signing keys are encrypted at rest; normal company/offer responses omit private keys, passport salts, and values. Only an authenticated candidate owning the offer can retrieve all passport claims and salts. Public presentation links are bearer links and expose only selected values/salts until revoked or expired.
 
 ### Offer Passport Threat Model
 
-- **Protects against:** Editing a disclosed claim or commitment list after signing, substituting a different company public key, and accidental disclosure of unselected values/salts. The browser verifies the proof itself; the server does not decide whether the cryptographic proof is valid.
-- **Does not protect against:** A dishonest/compromised issuing company signing false offer data, compromise of the server or its encryption secret, a verifier forwarding a claim the candidate intentionally disclosed, or offline knowledge of revocation. A verifier needs network access for the current public key and expiry/revocation status; signed commitments alone can be checked locally, but revocation cannot.
+- **Protects against:** Editing a disclosed claim or commitment list after signing, substituting a different company public key or presentation ID, and accidental disclosure of unselected values/salts. Candidate ownership is tied to a verified email and user ID. The browser verifies the cryptographic proof; the server also compares the submitted proof with the stored presentation and checks revocation/expiry before accepting it as active.
+- **Does not protect against:** A dishonest/compromised issuing company signing false offer data, compromise of the server or its encryption secret, a verifier forwarding a claim the candidate intentionally disclosed, or offline knowledge of revocation. Selective disclosure is not zero-knowledge: disclosed values and salts are visible. A verifier needs network access for the current public key and expiry/revocation status; signature and commitment checks can run locally, but revocation cannot.
 - **Operational limits:** Sharing a presentation link grants access to its disclosed claims until expiry/revocation. `PASSPORT_ENCRYPTION_KEY` should be a dedicated high-entropy secret in a managed secret store, separate from database backups; losing it makes stored signing keys unusable. The SHA-256 audit chain is tamper-evident, not an external immutable ledger.
 
 ---
@@ -486,7 +516,7 @@ Every evaluation criterion is verified against concrete source code and automate
 ## 15. Observability & Audit Integrity
 
 - **Health Endpoint:** `GET /api/health` reports server status, Mongoose connection state (`dbConnected`), and UTC timestamp.
-- **Tamper-Evident Audit Chain:** Every sensitive action (`USER_LOGIN`, `OFFER_ISSUED`, `OFFER_UPLOADED`, `OFFER_STATUS_UPDATED`, `PRIVACY_UPDATED`, `CONSENT_*`, `HR_DATA_ACCESSED`, `FRAUD_REPORT_*`, `BLACKLIST_UPDATED`, `APPEAL_*`) is hashed with `previousHash` using SHA-256. Calling `POST /api/audit/verify` (or clicking **Verify Log Integrity** in the UI) streams through every record via cursor and pinpoints the exact `brokenAtSequence` if any record was altered.
+- **Tamper-Evident Audit Chain:** Every sensitive action (`USER_LOGIN`, `OFFER_ISSUED`, `OFFER_UPLOADED`, `OFFER_STATUS_UPDATED`, `PRIVACY_UPDATED`, `CONSENT_*`, `HR_DATA_ACCESSED`, `FRAUD_REPORT_*`, `BLACKLIST_UPDATED`, `APPEAL_*`) is hashed with `previousHash` using SHA-256. A unique sequence index plus duplicate-key retry serializes concurrent appends. Calling `POST /api/audit/verify` (or clicking **Verify Log Integrity** in the UI) streams through every record via cursor and pinpoints the exact `brokenAtSequence` if any record was altered.
 
 ---
 
@@ -496,10 +526,10 @@ Every evaluation criterion is verified against concrete source code and automate
 
 | # | Item | Status / Mitigation |
 |---|---|---|
-| 1 | **Email verification (OTP/link)** | Candidates registering with an email can claim offers sent to that email. Production deployment should add email OTP before granting portal access. |
+| 1 | **Email verification delivery** | Candidate mailbox ownership is verified with a one-time link; production must configure reliable SMTP delivery and an HTTPS `API_BASE_URL`. |
 | 2 | **Ephemeral container storage** | Uploaded documents are saved on local disk (`server/uploads/`). In stateless multi-instance environments, storage should be swapped for Google Cloud Storage (GCS) or S3 via a storage adapter. |
 | 3 | **Live webcam QR streaming** | `PublicVerifyPage.jsx` supports manual Offer ID input, verify URL pasting, and QR image file upload (`jsqr`), but continuous camera streaming via MediaDevices API is planned for v2. |
-| 4 | **Audit sequence concurrency lock** | `appendAuditLog` increments sequence based on the latest record. Under extreme concurrent bursts, an atomic MongoDB sequence counter or optimistic lock is recommended. |
+| 4 | **Audit chain trust boundary** | Sequence collisions are retried against the unique index and concurrent append tests pass. The hash chain is tamper-evident inside MongoDB, not anchored to an external immutable ledger; production monitoring and backups remain necessary. |
 
 ---
 
@@ -508,7 +538,7 @@ Every evaluation criterion is verified against concrete source code and automate
 ### Pull Request Checklist
 
 - [ ] No `.env` files, API keys, or MongoDB credentials committed
-- [ ] New backend routes include `authenticate`, `authorize(...)`, and `validateBody(...)`
+- [ ] New backend routes include appropriate authentication, authorization, and body/parameter validation
 - [ ] Fast tests pass (`npm test`)
 - [ ] Frontend production build succeeds (`npm run build`)
 - [ ] `README.md` / `.env.example` updated if environment variables or APIs changed

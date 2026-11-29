@@ -1,5 +1,6 @@
 const { Offer } = require('../models/Offer');
 const { VerificationReport } = require('../models/VerificationReport');
+const { Company } = require('../models/Company');
 
 const LEGAL_SUFFIXES = new Set([
   'pvt',
@@ -61,24 +62,27 @@ function ctcSimilarity(ctcA, ctcB) {
   return 0;
 }
 
-function isViewerAuthorizedForOffer(targetOffer, viewerUser) {
+function isViewerAuthorizedForOffer(
+  targetOffer,
+  viewerUser,
+  verifiedHrCompany = false
+) {
   if (!viewerUser || !targetOffer) return false;
   if (viewerUser.role === 'platform_admin') return true;
 
   if (viewerUser.role === 'candidate') {
-    const sameId =
+    const sameOwner =
       targetOffer.candidateId &&
       viewerUser._id &&
-      String(targetOffer.candidateId) === String(viewerUser._id);
-    const sameEmail =
-      targetOffer.candidateEmail &&
-      viewerUser.email &&
-      targetOffer.candidateEmail.toLowerCase() === viewerUser.email.toLowerCase();
-    return Boolean(sameId || sameEmail);
+      String(targetOffer.candidateId) === String(viewerUser._id) &&
+      (targetOffer.source !== 'issued' || viewerUser.emailVerified);
+    return Boolean(sameOwner);
   }
 
   if (viewerUser.role === 'hr' || viewerUser.role === 'company_admin') {
     return Boolean(
+      (viewerUser.role !== 'hr' ||
+        (viewerUser.hrApprovalStatus === 'approved' && verifiedHrCompany)) &&
       targetOffer.companyId &&
         viewerUser.companyId &&
         String(targetOffer.companyId) === String(viewerUser.companyId)
@@ -95,8 +99,13 @@ function formatDuplicateFinding({
   message,
   matchedOffer,
   viewerUser,
+  verifiedHrCompany,
 }) {
-  const authorized = isViewerAuthorizedForOffer(matchedOffer, viewerUser);
+  const authorized = isViewerAuthorizedForOffer(
+    matchedOffer,
+    viewerUser,
+    verifiedHrCompany
+  );
   return {
     matchType,
     severity,
@@ -133,6 +142,16 @@ async function detectOfferDuplicates({
 }) {
   const findings = [];
   const seenKeys = new Set();
+  const verifiedHrCompany = Boolean(
+    viewerUser?.role === 'hr' &&
+      viewerUser.hrApprovalStatus === 'approved' &&
+      viewerUser.companyId &&
+      (await Company.exists({
+        _id: viewerUser.companyId,
+        verificationStatus: 'verified',
+        isBlacklisted: false,
+      }))
+  );
 
   const candidateOffers = await Offer.find(
     excludeOfferId ? { offerId: { $ne: excludeOfferId } } : {}
@@ -163,7 +182,11 @@ async function detectOfferDuplicates({
       const key = `hash:${other.offerId}`;
       if (!seenKeys.has(key)) {
         seenKeys.add(key);
-        const sameOwner = isViewerAuthorizedForOffer(other, viewerUser);
+        const sameOwner = isViewerAuthorizedForOffer(
+          other,
+          viewerUser,
+          verifiedHrCompany
+        );
         findings.push(
           formatDuplicateFinding({
             matchType: 'exact_hash',
@@ -177,6 +200,7 @@ async function detectOfferDuplicates({
                 : 'Identical document hash was already submitted by another user.',
             matchedOffer: other,
             viewerUser,
+            verifiedHrCompany,
           })
         );
       }
@@ -199,6 +223,7 @@ async function detectOfferDuplicates({
               : 'Reused Offer ID collision: this Offer ID is already bound to another candidate record.',
             matchedOffer: other,
             viewerUser,
+            verifiedHrCompany,
           })
         );
       }
@@ -226,6 +251,7 @@ async function detectOfferDuplicates({
               'Duplicate candidate + company + job role record detected in OfferTrust.',
             matchedOffer: other,
             viewerUser,
+            verifiedHrCompany,
           })
         );
       }
@@ -267,6 +293,7 @@ async function detectOfferDuplicates({
                   : 'Similar company, role, and compensation pattern detected across records (peer details protected).',
               matchedOffer: other,
               viewerUser,
+              verifiedHrCompany,
             })
           );
         }
@@ -279,7 +306,9 @@ async function detectOfferDuplicates({
     if (seenKeys.has(key)) continue;
     seenKeys.add(key);
     const sameUploader =
-      viewerUser && String(rep.uploadedBy) === String(viewerUser._id);
+      viewerUser &&
+      String(rep.uploadedBy) === String(viewerUser._id) &&
+      (viewerUser.role !== 'hr' || verifiedHrCompany);
     findings.push({
       matchType: 'reused_offer_id',
       severity: sameUploader ? 'warning' : 'critical',

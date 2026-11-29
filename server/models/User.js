@@ -26,6 +26,10 @@ const userSchema = new mongoose.Schema(
       trim: true,
       index: true,
     },
+    emailVerified: {
+      type: Boolean,
+      default: false,
+    },
     passwordHash: {
       type: String,
       required: true,

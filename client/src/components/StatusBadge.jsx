@@ -1,32 +1,32 @@
 const STATUS_STYLES = {
   verified: {
     label: 'Verified',
-    classes: 'bg-[#F0FDF4] text-[#16A34A] border-[#BBF7D0]',
+    classes: 'bg-[#F0FDF4] text-[#166534] border-[#BBF7D0]',
     dot: 'bg-[#16A34A]',
   },
   genuine: {
     label: 'Genuine',
-    classes: 'bg-[#F0FDF4] text-[#16A34A] border-[#BBF7D0]',
+    classes: 'bg-[#F0FDF4] text-[#166534] border-[#BBF7D0]',
     dot: 'bg-[#16A34A]',
   },
   approved: {
     label: 'Approved',
-    classes: 'bg-[#F0FDF4] text-[#16A34A] border-[#BBF7D0]',
+    classes: 'bg-[#F0FDF4] text-[#166534] border-[#BBF7D0]',
     dot: 'bg-[#16A34A]',
   },
   pending: {
     label: 'Pending',
-    classes: 'bg-[#FFFBEB] text-[#D97706] border-[#FDE68A]',
+    classes: 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]',
     dot: 'bg-[#D97706]',
   },
   rejected: {
     label: 'Rejected',
-    classes: 'bg-[#FEF2F2] text-[#DC2626] border-[#FECACA]',
+    classes: 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]',
     dot: 'bg-[#DC2626]',
   },
   expired: {
     label: 'Expired',
-    classes: 'bg-[#F9FAFB] text-[#6B7280] border-[#E5E7EB]',
+    classes: 'bg-[#F9FAFB] text-[#4B5563] border-[#E5E7EB]',
     dot: 'bg-[#6B7280]',
   },
 };

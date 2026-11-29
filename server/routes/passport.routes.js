@@ -34,6 +34,7 @@ const createPresentationSchema = z.object({
 const verifyAttemptSchema = z.object({
   valid: z.boolean(),
   reason: z.string().trim().max(200).optional().default(''),
+  presentation: z.record(z.string(), z.unknown()).optional(),
 });
 
 router.get(

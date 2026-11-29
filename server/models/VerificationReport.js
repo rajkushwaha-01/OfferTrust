@@ -38,7 +38,13 @@ const verificationReportSchema = new mongoose.Schema(
     },
     geminiStatus: {
       type: String,
-      enum: ['success', 'retried_success', 'fallback_pending', 'not_configured'],
+      enum: [
+        'success',
+        'retried_success',
+        'fallback_pending',
+        'not_configured',
+        'cache_hit',
+      ],
       default: 'fallback_pending',
     },
     extracted: {

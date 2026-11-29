@@ -4,7 +4,11 @@ const authController = require('../controllers/auth.controller');
 const { authenticate } = require('../middleware/auth');
 const { authorize } = require('../middleware/roles');
 const { authLimiter } = require('../middleware/rateLimiter');
-const { validateBody } = require('../middleware/validate');
+const {
+  validateBody,
+  validateObjectIdParam,
+  validateQuery,
+} = require('../middleware/validate');
 
 const router = express.Router();
 
@@ -12,7 +16,6 @@ const SELF_REGISTER_ROLES = [
   'candidate',
   'hr',
   'company_admin',
-  'placement_coordinator',
 ];
 
 const registerSchema = z.object({
@@ -39,6 +42,14 @@ const loginSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
+const verifyEmailQuerySchema = z.object({
+  token: z.string().regex(/^[a-f0-9]{64}$/, 'Invalid verification token'),
+});
+
+const resendEmailVerificationSchema = z.object({
+  email: z.string().trim().email('Enter a valid email address'),
+});
+
 const updateProfileSchema = z.object({
   name: z.string().trim().min(2).max(120).optional(),
   collegeName: z.string().trim().max(160).optional(),
@@ -50,7 +61,32 @@ const updateProfileSchema = z.object({
 });
 
 router.post('/register', authLimiter, validateBody(registerSchema), authController.register);
+router.patch(
+  '/users/:userId/placement-coordinator',
+  authenticate,
+  authorize('platform_admin'),
+  validateObjectIdParam('userId'),
+  authController.grantPlacementCoordinator
+);
 router.post('/login', authLimiter, validateBody(loginSchema), authController.login);
+router.get(
+  '/verify-email',
+  authLimiter,
+  validateQuery(verifyEmailQuerySchema),
+  authController.showEmailVerification
+);
+router.post(
+  '/verify-email',
+  authLimiter,
+  validateBody(z.object({ token: verifyEmailQuerySchema.shape.token })),
+  authController.verifyEmail
+);
+router.post(
+  '/resend-verification',
+  authLimiter,
+  validateBody(resendEmailVerificationSchema),
+  authController.resendEmailVerification
+);
 router.post('/logout', authController.logout);
 router.get('/me', authenticate, authController.getMe);
 router.patch('/profile', authenticate, validateBody(updateProfileSchema), authController.updateProfile);

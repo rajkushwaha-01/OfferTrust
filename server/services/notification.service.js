@@ -21,6 +21,9 @@ async function createNotification({
 }
 
 async function listNotificationsForUser(user) {
+  if (user.role === 'candidate' && !user.emailVerified) {
+    return { notifications: [], unreadCount: 0 };
+  }
   const query = {
     $or: [{ recipientId: user._id }, { recipientEmail: user.email.toLowerCase() }],
   };
@@ -32,6 +35,7 @@ async function listNotificationsForUser(user) {
 }
 
 async function markNotificationRead(notificationId, user) {
+  if (user.role === 'candidate' && !user.emailVerified) return null;
   const notification = await Notification.findOneAndUpdate(
     {
       _id: notificationId,
@@ -44,6 +48,7 @@ async function markNotificationRead(notificationId, user) {
 }
 
 async function markAllNotificationsRead(user) {
+  if (user.role === 'candidate' && !user.emailVerified) return;
   await Notification.updateMany(
     {
       $or: [{ recipientId: user._id }, { recipientEmail: user.email.toLowerCase() }],

@@ -17,12 +17,8 @@ function buildStatusList(rawCountsMap) {
 }
 
 async function getCandidateAnalytics(user) {
-  const match = {
-    $or: [
-      { candidateId: user._id },
-      { candidateEmail: user.email.toLowerCase() },
-    ],
-  };
+  const match = { candidateId: user._id };
+  if (!user.emailVerified) match.source = 'uploaded';
 
   const [offers, statusGroups] = await Promise.all([
     Offer.find(match).select('verificationStatus status').lean(),

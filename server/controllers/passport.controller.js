@@ -49,6 +49,7 @@ const getPresentation = asyncHandler(async (req, res) => {
 const verifyAttempt = asyncHandler(async (req, res) => {
   const result = await passportService.recordVerificationAttempt(
     req.params.presentationId,
+    req.body.presentation || null,
     req.body.valid,
     req.body.reason
   );

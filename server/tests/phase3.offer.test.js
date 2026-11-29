@@ -119,7 +119,7 @@ test('Offer issuance validates CTC math, generates QR PDF, SHA-256, notification
   const { adminAgent, hrAgent } = await setupVerifiedCompanyAndHr();
 
   const candidateAgent = request.agent(app);
-  await candidateAgent
+  const candidateReg = await candidateAgent
     .post('/api/auth/register')
     .send({
       name: 'Neha Verma',
@@ -128,6 +128,10 @@ test('Offer issuance validates CTC math, generates QR PDF, SHA-256, notification
       role: 'candidate',
     })
     .expect(201);
+  await User.updateOne(
+    { _id: candidateReg.body.data.user._id },
+    { $set: { emailVerified: true } }
+  );
 
   const otherCandidateAgent = request.agent(app);
   await otherCandidateAgent
@@ -242,7 +246,11 @@ test('Offer issuance validates CTC math, generates QR PDF, SHA-256, notification
   );
   await request(app)
     .post(`/api/passports/presentations/${presentationId}/verify`)
-    .send({ valid: true, reason: '' })
+    .send({
+      valid: true,
+      reason: '',
+      presentation: createdPresentation.body.data.presentation,
+    })
     .expect(200);
   await candidateAgent
     .delete(`/api/passports/presentations/${presentationId}`)
@@ -252,6 +260,25 @@ test('Offer issuance validates CTC math, generates QR PDF, SHA-256, notification
     .expect(200);
   assert.equal(revokedPresentation.body.data.active, false);
   assert.equal(revokedPresentation.body.data.reason, 'Presentation revoked');
+  const activePresentation = await candidateAgent
+    .post('/api/passports/presentations')
+    .send({ offerId: offer.offerId, claimNames: ['company'] })
+    .expect(201);
+  const activePresentationId =
+    activePresentation.body.data.presentation.presentationId;
+  const swappedRevokedProof = {
+    ...createdPresentation.body.data.presentation,
+    presentationId: activePresentationId,
+  };
+  const swappedAttempt = await request(app)
+    .post(`/api/passports/presentations/${activePresentationId}/verify`)
+    .send({ valid: true, reason: '', presentation: swappedRevokedProof })
+    .expect(200);
+  assert.equal(swappedAttempt.body.data.active, false);
+  assert.match(
+    swappedAttempt.body.data.reason,
+    /does not match the stored proof/
+  );
 
   const statusPresentation = await candidateAgent
     .post('/api/passports/presentations')
@@ -305,4 +332,102 @@ test('Offer issuance validates CTC math, generates QR PDF, SHA-256, notification
   await otherCandidateAgent.get(`/api/offers/${offer.offerId}/pdf`).expect(403);
   await candidateAgent.get(`/api/offers/${offer.offerId}/pdf`).expect(200);
   await hrAgent.get(`/api/offers/${offer.offerId}/pdf`).expect(200);
+});
+
+test('Pending HR company links cannot read company offer reports or duplicate details', async () => {
+  const { adminAgent, hrAgent, companyId } = await setupVerifiedCompanyAndHr();
+  const futureJoin = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+  const futureExpiry = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+  const issueRes = await hrAgent
+    .post('/api/offers/issue')
+    .send({
+      candidateEmail: 'candidate@college.edu',
+      jobRole: 'Backend Engineer',
+      location: 'Bengaluru',
+      ctc: 1800000,
+      fixedSalary: 1500000,
+      variableSalary: 300000,
+      joiningDate: futureJoin,
+      expiryDate: futureExpiry,
+    })
+    .expect(201);
+  const offerId = issueRes.body.data.offer.offerId;
+
+  const pendingHr = request.agent(app);
+  const registration = await pendingHr
+    .post('/api/auth/register')
+    .send({
+      name: 'Pending HR',
+      email: 'pending@veritas.io',
+      password: 'Password123',
+      role: 'hr',
+    })
+    .expect(201);
+  await pendingHr
+    .post('/api/companies/hr/request-link')
+    .send({ companyId, designation: 'Recruiter' })
+    .expect(200);
+
+  await pendingHr.get(`/api/offers/${offerId}/report`).expect(403);
+  await pendingHr.get(`/api/offers/${offerId}/duplicates`).expect(403);
+
+  await adminAgent
+    .patch(`/api/companies/hr/${registration.body.data.user._id}/review`)
+    .send({ status: 'approved' })
+    .expect(200);
+
+  await Company.updateOne(
+    { _id: companyId },
+    { $set: { verificationStatus: 'pending', isBlacklisted: false } }
+  );
+  await pendingHr.get(`/api/offers/${offerId}/report`).expect(403);
+  await pendingHr.get(`/api/offers/${offerId}/duplicates`).expect(403);
+
+  await Company.updateOne(
+    { _id: companyId },
+    { $set: { verificationStatus: 'verified', isBlacklisted: true } }
+  );
+  await pendingHr.get(`/api/offers/${offerId}/report`).expect(403);
+  await pendingHr.get(`/api/offers/${offerId}/duplicates`).expect(403);
+
+  await Company.updateOne(
+    { _id: companyId },
+    { $set: { verificationStatus: 'verified', isBlacklisted: false } }
+  );
+  await pendingHr.get(`/api/offers/${offerId}/report`).expect(200);
+  await pendingHr.get(`/api/offers/${offerId}/duplicates`).expect(200);
+});
+
+test('Official offers are not linked to an unverified candidate account', async () => {
+  const { hrAgent } = await setupVerifiedCompanyAndHr();
+  const candidateAgent = request.agent(app);
+  const candidateReg = await candidateAgent
+    .post('/api/auth/register')
+    .send({
+      name: 'Unverified Candidate',
+      email: 'unverified@college.edu',
+      password: 'Password123',
+      role: 'candidate',
+    })
+    .expect(201);
+  const futureJoin = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+  const futureExpiry = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+
+  const issueRes = await hrAgent
+    .post('/api/offers/issue')
+    .send({
+      candidateEmail: candidateReg.body.data.user.email,
+      jobRole: 'Backend Engineer',
+      location: 'Bengaluru',
+      ctc: 1800000,
+      fixedSalary: 1500000,
+      variableSalary: 300000,
+      joiningDate: futureJoin,
+      expiryDate: futureExpiry,
+    })
+    .expect(201);
+
+  assert.equal(issueRes.body.data.offer.candidateId, null);
+  const mine = await candidateAgent.get('/api/offers/mine').expect(200);
+  assert.equal(mine.body.data.offers.length, 0);
 });

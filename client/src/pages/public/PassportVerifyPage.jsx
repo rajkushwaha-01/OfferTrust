@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import jsQR from 'jsqr';
 import { extractErrorMessage } from '../../services/api';
+import SkipLink from '../../components/SkipLink';
 import {
   getCompanyPassportKey,
   getPassportPresentation,
@@ -75,6 +76,7 @@ export default function PassportVerifyPage() {
       try {
         activeStatus = await recordPassportVerification(
           inputPresentation.presentationId,
+          inputPresentation,
           proofResult.valid,
           proofResult.reason
         );
@@ -99,7 +101,12 @@ export default function PassportVerifyPage() {
     } catch (err) {
       let reason = extractErrorMessage(err, 'Could not retrieve the company public key');
       try {
-        await recordPassportVerification(inputPresentation.presentationId, false, reason);
+        await recordPassportVerification(
+          inputPresentation.presentationId,
+          inputPresentation,
+          false,
+          reason
+        );
       } catch (auditError) {
         reason = `${reason} (audit logging failed: ${extractErrorMessage(auditError)})`;
       }
@@ -126,7 +133,7 @@ export default function PassportVerifyPage() {
         if (!id) throw new Error('Paste a passport link, presentation ID, or presentation JSON');
         const fetched = await getPassportPresentation(id);
         if (!fetched.active) {
-          await recordPassportVerification(id, false, fetched.reason);
+          await recordPassportVerification(id, null, false, fetched.reason);
           setPresentation(null);
           setResult({ valid: false, reason: fetched.reason, companyName: '', claims: [] });
           return;
@@ -190,10 +197,11 @@ export default function PassportVerifyPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#FAFAFA] px-4 py-10 text-[#171717]">
+    <main id="main-content" className="min-h-screen bg-[#FAFAFA] px-4 py-10 text-[#171717]">
+      <SkipLink />
       <div className="mx-auto max-w-2xl space-y-6">
         <header className="space-y-1">
-          <p className="text-[11px] font-mono uppercase tracking-wider text-[#F97316]">OfferTrust · Offer Passport</p>
+          <p className="text-[11px] font-mono uppercase tracking-wider text-[#C2410C]">OfferTrust · Offer Passport</p>
           <h1 className="text-2xl font-semibold">Verify a presentation</h1>
           <p className="text-sm text-[#737373]">
             The browser checks the company signature and disclosed claims. Undisclosed claims are not shown.
@@ -221,14 +229,20 @@ export default function PassportVerifyPage() {
           </div>
           {scanning && (
             <div className="space-y-2">
-              <video ref={videoRef} muted playsInline className="max-h-72 w-full bg-black object-contain" />
+              <video
+                ref={videoRef}
+                muted
+                playsInline
+                aria-label="Camera preview for scanning a passport QR code"
+                className="max-h-72 w-full bg-black object-contain"
+              />
               <canvas ref={canvasRef} className="hidden" />
               <p className="text-[11px] text-[#737373]">Point the camera at the candidate's QR code.</p>
             </div>
           )}
         </section>
 
-        {error && <div role="alert" className="rounded border border-red-200 bg-red-50 p-3 text-xs text-red-700">{error}</div>}
+        {error && <div role="alert" aria-live="assertive" className="rounded border border-red-200 bg-red-50 p-3 text-xs text-[#B91C1C]">{error}</div>}
         {result && (
           <section aria-live="polite" className={`space-y-4 rounded border p-5 ${result.valid ? 'border-green-300 bg-green-50' : 'border-red-300 bg-red-50'}`}>
             <div>

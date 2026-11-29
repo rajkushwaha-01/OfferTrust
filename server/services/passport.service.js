@@ -46,15 +46,19 @@ function commitmentFor(salt, name, value) {
     .digest('hex');
 }
 
-function signaturePayload(offerId, expiresAt, commitments) {
-  return JSON.stringify({
+function signaturePayload(offerId, expiresAt, commitments, presentationId) {
+  const payload = {
     offerId: String(offerId),
     expiresAt: new Date(expiresAt).toISOString(),
-    commitments: sortedCommitments(commitments).map(({ name, commitment }) => ({
-      name,
-      commitment,
-    })),
-  });
+  };
+  if (presentationId !== undefined) {
+    payload.presentationId = String(presentationId);
+  }
+  payload.commitments = sortedCommitments(commitments).map(({ name, commitment }) => ({
+    name,
+    commitment,
+  }));
+  return JSON.stringify(payload);
 }
 
 function deriveEncryptionKey() {
@@ -262,7 +266,8 @@ function createSignedPresentation({
         signaturePayload(
           presentation.offerId,
           presentation.expiresAt,
-          presentation.commitments
+          presentation.commitments,
+          presentation.presentationId
         ),
         'utf8'
       ),
@@ -272,7 +277,14 @@ function createSignedPresentation({
   return presentation;
 }
 
-function verifySignature({ offerId, expiresAt, commitments, signature, publicKey }) {
+function verifySignature({
+  offerId,
+  expiresAt,
+  commitments,
+  presentationId,
+  signature,
+  publicKey,
+}) {
   try {
     const key = crypto.createPublicKey({
       key: Buffer.concat([KEY_PREFIX, Buffer.from(publicKey, 'base64url')]),
@@ -281,7 +293,10 @@ function verifySignature({ offerId, expiresAt, commitments, signature, publicKey
     });
     return crypto.verify(
       null,
-      Buffer.from(signaturePayload(offerId, expiresAt, commitments), 'utf8'),
+      Buffer.from(
+        signaturePayload(offerId, expiresAt, commitments, presentationId),
+        'utf8'
+      ),
       key,
       Buffer.from(signature, 'base64url')
     );
@@ -293,6 +308,9 @@ function verifySignature({ offerId, expiresAt, commitments, signature, publicKey
 function verifyPresentationProof(presentation, publicKey, now = new Date()) {
   if (!presentation || !Array.isArray(presentation.commitments)) {
     return { valid: false, reason: 'Presentation format is invalid' };
+  }
+  if (typeof presentation.presentationId !== 'string' || !presentation.presentationId) {
+    return { valid: false, reason: 'Presentation ID is missing' };
   }
   if (!presentation.expiresAt || new Date(presentation.expiresAt) <= now) {
     return { valid: false, reason: 'Presentation expired' };
@@ -319,6 +337,7 @@ function verifyPresentationProof(presentation, publicKey, now = new Date()) {
       offerId: presentation.offerId,
       expiresAt: presentation.expiresAt,
       commitments: presentation.commitments,
+      presentationId: presentation.presentationId,
       signature: presentation.signature,
       publicKey,
     })
@@ -353,15 +372,17 @@ function verifyPresentationProof(presentation, publicKey, now = new Date()) {
 
 function isCandidateOwner(offer, user) {
   return (
-    (offer.candidateId && offer.candidateId.equals(user._id)) ||
-    offer.candidateEmail === user.email.toLowerCase()
+    user.emailVerified &&
+    offer.candidateId &&
+    offer.candidateId.equals(user._id)
   );
 }
 
 async function listCandidatePassports(user) {
+  if (!user.emailVerified) return [];
   const offers = await Offer.find({
     source: 'issued',
-    $or: [{ candidateId: user._id }, { candidateEmail: user.email.toLowerCase() }],
+    candidateId: user._id,
   })
     .select('+passport')
     .sort({ issueDate: -1 });
@@ -468,18 +489,43 @@ async function getPublicPresentation(presentationId) {
   return { active: true, presentation: record.payload };
 }
 
-async function recordVerificationAttempt(presentationId, valid, reason) {
-  const record = await PassportPresentation.findOne({ presentationId });
+function canonicalizePresentation(value) {
+  if (Array.isArray(value)) return value.map(canonicalizePresentation);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((key) => [key, canonicalizePresentation(value[key])])
+    );
+  }
+  return value;
+}
+
+async function recordVerificationAttempt(
+  presentationId,
+  submittedPresentation,
+  valid,
+  reason
+) {
+  const record = await PassportPresentation.findOne({ presentationId }).select('+payload');
+  const proofMatchesStored = Boolean(
+    record &&
+      submittedPresentation &&
+      JSON.stringify(canonicalizePresentation(submittedPresentation)) ===
+        JSON.stringify(canonicalizePresentation(record.payload))
+  );
   const expired = record ? record.expiresAt <= new Date() : false;
   const revoked = Boolean(record?.revokedAt);
-  const active = Boolean(record && !expired && !revoked);
+  const active = Boolean(record && proofMatchesStored && !expired && !revoked);
   const inactiveReason = !record
     ? 'Presentation not found'
     : revoked
       ? 'Presentation revoked'
       : expired
         ? 'Presentation expired'
-        : '';
+        : !proofMatchesStored
+          ? 'Submitted presentation does not match the stored proof'
+          : '';
   await appendAuditLog({
     actorRole: 'public_verifier',
     action: 'PASSPORT_VERIFICATION_ATTEMPT',
@@ -490,6 +536,7 @@ async function recordVerificationAttempt(presentationId, valid, reason) {
       clientReportedValid: Boolean(valid),
       reason: String(reason || '').slice(0, 200),
       active,
+      proofMatchesStored,
     },
   });
   return { active, reason: inactiveReason };

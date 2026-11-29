@@ -40,48 +40,57 @@ async function appendAuditLog({
   companyId = null,
   metadata = {},
 }) {
-  const latest = await AuditLog.findOne().sort({ sequence: -1 }).lean();
-  const sequence = latest ? latest.sequence + 1 : 1;
-  const previousHash = latest ? latest.currentHash : GENESIS_HASH;
-  const timestamp = new Date();
+  await AuditLog.init();
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const latest = await AuditLog.findOne().sort({ sequence: -1 }).lean();
+    const sequence = latest ? latest.sequence + 1 : 1;
+    const previousHash = latest ? latest.currentHash : GENESIS_HASH;
+    const timestamp = new Date();
 
-  const currentHash = computeAuditHash({
-    sequence,
-    actorId,
-    actorRole,
-    action,
-    entityType,
-    entityId,
-    companyId,
-    metadata,
-    timestamp,
-    previousHash,
-  });
+    const currentHash = computeAuditHash({
+      sequence,
+      actorId,
+      actorRole,
+      action,
+      entityType,
+      entityId,
+      companyId,
+      metadata,
+      timestamp,
+      previousHash,
+    });
 
-  const entry = await AuditLog.create({
-    sequence,
-    actorId,
-    actorRole,
-    action,
-    entityType,
-    entityId: String(entityId),
-    companyId,
-    metadata,
-    timestamp,
-    previousHash,
-    currentHash,
-  });
-
-  return entry;
+    try {
+      return await AuditLog.create({
+        sequence,
+        actorId,
+        actorRole,
+        action,
+        entityType,
+        entityId: String(entityId),
+        companyId,
+        metadata,
+        timestamp,
+        previousHash,
+        currentHash,
+      });
+    } catch (error) {
+      const sequenceCollision =
+        error?.code === 11000 &&
+        (error.keyPattern?.sequence === 1 ||
+          Object.prototype.hasOwnProperty.call(error.keyValue || {}, 'sequence'));
+      if (!sequenceCollision) throw error;
+      if (attempt === 99) throw error;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(attempt + 1, 20)));
+    }
+  }
+  throw new Error('Unable to allocate a unique audit sequence after retries');
 }
 
 async function verifyAuditChainIntegrity() {
   const cursor = AuditLog.find().sort({ sequence: 1 }).lean().cursor();
   let expectedPrev = GENESIS_HASH;
   let totalRecords = 0;
-  let brokenAtSequence = null;
-  let brokenReason = '';
-
   for await (const log of cursor) {
     totalRecords += 1;
     if (log.sequence !== totalRecords || log.previousHash !== expectedPrev) {

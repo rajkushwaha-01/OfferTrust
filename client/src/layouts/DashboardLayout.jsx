@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import BrandMark from '../components/BrandMark';
+import SkipLink from '../components/SkipLink';
 import { useAuth } from '../context/AuthContext';
 import { getUnreadCount } from '../services/notificationService';
 import { getHomePathForRole, ROLE_LABELS, ROLE_NAV_ITEMS } from '../utils/roles';
@@ -133,12 +134,7 @@ export default function DashboardLayout() {
 
   return (
     <div className="min-h-screen bg-white text-[#171717]">
-      <a
-        href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-2 focus:bg-white focus:text-[#171717] focus:border focus:border-[#E5E5E5] focus:rounded text-xs focus:outline-none focus:ring-2 focus:ring-[#F97316]"
-      >
-        Skip to main content
-      </a>
+      <SkipLink />
       {/* Desktop Sidebar */}
       <aside className="hidden md:block fixed left-0 top-0 h-screen w-60 border-r border-[#E5E5E5] bg-[#FAFAFA] z-40">
         {sidebarContent}

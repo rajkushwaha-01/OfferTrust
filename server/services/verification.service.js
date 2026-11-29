@@ -42,6 +42,16 @@ function evaluateFraudSignals({
 }) {
   const signals = [];
   let score = 20; // Neutral baseline for unverified third-party upload
+  const claimedCompanyName = (claimedOfficialOffer?.companyName || '').toLowerCase();
+  const extractedCompanyName = (extracted.companyName || '').toLowerCase();
+  const claimedOfferMatches =
+    Boolean(claimedOfferId) &&
+    Boolean(claimedOfficialOffer) &&
+    claimedOfficialOffer.offerId === claimedOfferId &&
+    (!claimedCompanyName ||
+      !extractedCompanyName ||
+      claimedCompanyName.includes(extractedCompanyName) ||
+      extractedCompanyName.includes(claimedCompanyName));
 
   // 1. Exact SHA-256 hash match with an officially issued Offer
   if (exactHashOffer) {
@@ -156,15 +166,7 @@ function evaluateFraudSignals({
   // 5. Offer ID cross-check
   if (claimedOfferId) {
     if (claimedOfficialOffer) {
-      const claimedCompany = (claimedOfficialOffer.companyName || '').toLowerCase();
-      const extractedCompany = (extracted.companyName || '').toLowerCase();
-      const sameCompany =
-        !extracted.companyName ||
-        !claimedOfficialOffer.companyName ||
-        (claimedCompany && claimedCompany.includes(extractedCompany)) ||
-        (extractedCompany && extractedCompany.includes(claimedCompany));
-
-      if (!sameCompany) {
+      if (!claimedOfferMatches) {
         score += 30;
         signals.push({
           code: 'OFFER_ID_MISMATCH',
@@ -303,27 +305,25 @@ function evaluateFraudSignals({
 
   const clampedScore = Math.max(0, Math.min(100, Math.round(score)));
   const riskLevel = computeRiskLevel(clampedScore);
+  const trustedOfferRecordMatch = Boolean(exactHashOffer) || claimedOfferMatches;
 
   let verificationStatus = 'Pending Verification';
   let recommendedAction =
     'Confirm authenticity directly with the employer via an official corporate domain or Offer ID.';
 
-  if (exactHashOffer && clampedScore < 30) {
+  if (trustedOfferRecordMatch && clampedScore < 30) {
     verificationStatus = 'Verified';
-    recommendedAction =
-      'Cryptographic SHA-256 hash matches an official OfferTrust-issued offer. Keep monitoring offer status.';
+    recommendedAction = exactHashOffer
+      ? 'Cryptographic SHA-256 hash matches an official OfferTrust-issued offer. Keep monitoring offer status.'
+      : 'The submitted Offer ID and company match an official issuer record. Keep monitoring offer status.';
   } else if (clampedScore >= 65) {
     verificationStatus = 'Suspicious';
     recommendedAction =
       'Do NOT pay any deposit or share sensitive financial documents. Report this offer for Platform Admin investigation.';
-  } else if (matchedCompany?.verificationStatus === 'verified' && clampedScore < 20) {
-    verificationStatus = 'Verified';
-    recommendedAction =
-      'Low fraud signals and aligned corporate domain. Note: AI analysis alone does not guarantee authenticity without an official Offer ID match.';
   } else if (clampedScore < 30) {
     verificationStatus = 'Pending Verification';
     recommendedAction =
-      'Low heuristic risk, but no exact OfferTrust PDF hash match was found. Verify the Offer ID on /verify or contact official company HR.';
+      'AI signals alone cannot verify authenticity. No exact document hash or matching issuer Offer ID was found; confirm the offer directly with company HR.';
   } else {
     verificationStatus = 'Pending Verification';
     recommendedAction =
@@ -634,12 +634,9 @@ async function uploadAndVerifyOffer(user, file, options = {}) {
 }
 
 async function listCandidateOffers(user) {
-  const offers = await Offer.find({
-    $or: [
-      { candidateId: user._id },
-      { candidateEmail: user.email.toLowerCase() },
-    ],
-  })
+  const ownerFilter = { candidateId: user._id };
+  if (!user.emailVerified) ownerFilter.source = 'uploaded';
+  const offers = await Offer.find(ownerFilter)
     .sort({ createdAt: -1 })
     .lean();
 
@@ -667,6 +664,27 @@ async function listCandidateOffers(user) {
 }
 
 async function getOfferAndReport(offerId, user) {
+  let hrCompanyTrusted = false;
+  if (user.role === 'hr') {
+    if (!user.companyId || user.hrApprovalStatus !== 'approved') {
+      throw new AppError('Approved HR company membership is required', 403);
+    }
+    const company = await Company.findById(user.companyId)
+      .select('verificationStatus isBlacklisted')
+      .lean();
+    if (
+      !company ||
+      company.verificationStatus !== 'verified' ||
+      company.isBlacklisted
+    ) {
+      throw new AppError(
+        'HR report and duplicate access requires a verified, non-blacklisted company',
+        403
+      );
+    }
+    hrCompanyTrusted = true;
+  }
+
   const offer = await Offer.findOne({ offerId: offerId.trim() });
   if (!offer) {
     throw new AppError('Offer not found', 404);
@@ -674,20 +692,28 @@ async function getOfferAndReport(offerId, user) {
 
   const isCandidateOwner =
     user.role === 'candidate' &&
-    ((offer.candidateId && offer.candidateId.equals(user._id)) ||
-      offer.candidateEmail === user.email.toLowerCase());
+    offer.candidateId &&
+    offer.candidateId.equals(user._id) &&
+    (offer.source !== 'issued' || user.emailVerified);
   const isCompanyOwner =
     (user.role === 'hr' || user.role === 'company_admin') &&
     offer.companyId &&
     user.companyId &&
-    offer.companyId.equals(user.companyId);
+    offer.companyId.equals(user.companyId) &&
+    (user.role !== 'hr' || user.hrApprovalStatus === 'approved');
   const isPlatformAdmin = user.role === 'platform_admin';
 
   const report = await VerificationReport.findOne({ offerId: offer.offerId }).sort({
     createdAt: -1,
   });
 
-  const isUploader = report && report.uploadedBy.equals(user._id);
+  const isUploader =
+    report &&
+    report.uploadedBy.equals(user._id) &&
+    (user.role !== 'hr' ||
+      (hrCompanyTrusted &&
+        offer.companyId &&
+        offer.companyId.equals(user.companyId)));
 
   if (!isCandidateOwner && !isCompanyOwner && !isPlatformAdmin && !isUploader) {
     throw new AppError('You are not authorized to view this verification report', 403);

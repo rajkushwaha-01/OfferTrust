@@ -16,6 +16,17 @@ function validateBody(schema) {
   };
 }
 
+function validateQuery(schema) {
+  return (req, _res, next) => {
+    const parsed = schema.safeParse(req.query);
+    if (!parsed.success) {
+      return next(parsed.error);
+    }
+    req.query = parsed.data;
+    return next();
+  };
+}
+
 /**
  * Validates that req.params[paramName] is a valid MongoDB ObjectId.
  * @param {string} paramName
@@ -29,4 +40,4 @@ function validateObjectIdParam(paramName) {
   };
 }
 
-module.exports = { validateBody, validateObjectIdParam };
+module.exports = { validateBody, validateQuery, validateObjectIdParam };

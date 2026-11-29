@@ -10,6 +10,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import BrandMark from '../../components/BrandMark';
+import SkipLink from '../../components/SkipLink';
 import { useAuth } from '../../context/AuthContext';
 import { getHomePathForRole } from '../../utils/roles';
 
@@ -54,6 +55,7 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen bg-white text-[#171717] flex flex-col">
+      <SkipLink />
       <header className="sticky top-0 z-30 bg-white border-b border-[#E5E5E5]">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
           <BrandMark to="/" />
@@ -65,10 +67,16 @@ export default function LandingPage() {
             >
               Verify Offer
             </Link>
+            <Link
+              to="/passport/verify"
+              className="px-3 py-1.5 text-xs font-medium text-[#171717] border border-[#E5E5E5] hover:bg-[#FAFAFA] rounded transition-colors"
+            >
+              Offer Passport
+            </Link>
             {isAuthenticated ? (
               <Link
                 to={getHomePathForRole(user?.role)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-medium rounded transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-medium rounded transition-colors"
               >
                 <span>Dashboard</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -83,7 +91,7 @@ export default function LandingPage() {
                 </Link>
                 <Link
                   to="/register"
-                  className="px-3.5 py-1.5 text-xs font-medium text-white bg-[#F97316] hover:bg-[#EA580C] rounded transition-colors"
+                  className="px-3.5 py-1.5 text-xs font-medium text-white bg-[#C2410C] hover:bg-[#9A3412] rounded transition-colors"
                 >
                   Register
                 </Link>
@@ -93,7 +101,7 @@ export default function LandingPage() {
         </div>
       </header>
 
-      <main className="flex-1">
+      <main id="main-content" className="flex-1">
         <section className="max-w-3xl mx-auto px-4 sm:px-6 pt-14 pb-12 text-center">
           <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-[#171717]">
             Verify job offers before you commit.
@@ -107,7 +115,7 @@ export default function LandingPage() {
           <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
             <Link
               to="/verify"
-              className="inline-flex items-center gap-2 px-4 py-2 bg-[#F97316] hover:bg-[#EA580C] text-white text-sm font-medium rounded transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#C2410C] hover:bg-[#9A3412] text-white text-sm font-medium rounded transition-colors"
             >
               <QrCode className="w-4 h-4" />
               <span>Verify an Offer</span>
@@ -126,7 +134,11 @@ export default function LandingPage() {
             className="mt-8 max-w-lg mx-auto p-1.5 bg-[#FAFAFA] border border-[#E5E5E5] rounded flex items-center gap-2"
           >
             <Search className="w-4 h-4 text-[#737373] ml-2.5 shrink-0" />
+            <label htmlFor="offer-id-input" className="sr-only">
+              Offer ID
+            </label>
             <input
+              id="offer-id-input"
               type="text"
               value={offerId}
               onChange={(e) => setOfferId(e.target.value)}
@@ -181,6 +193,9 @@ export default function LandingPage() {
           <div className="flex items-center gap-4">
             <Link to="/verify" className="hover:text-[#171717]">
               Public Verify
+            </Link>
+            <Link to="/passport/verify" className="hover:text-[#171717]">
+              Offer Passport
             </Link>
             <Link to="/login" className="hover:text-[#171717]">
               Sign In

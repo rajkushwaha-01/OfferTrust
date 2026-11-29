@@ -32,10 +32,15 @@ export async function getCompanyPassportKey(companyId) {
   return data.data;
 }
 
-export async function recordPassportVerification(presentationId, valid, reason) {
+export async function recordPassportVerification(
+  presentationId,
+  presentation,
+  valid,
+  reason
+) {
   const { data } = await api.post(
     `/passports/presentations/${encodeURIComponent(presentationId)}/verify`,
-    { valid, reason }
+    { presentation, valid, reason }
   );
   return data.data;
 }

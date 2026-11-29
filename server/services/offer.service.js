@@ -54,6 +54,7 @@ async function issueOfficialOffer(hrUser, company, payload) {
   const candidateUser = await User.findOne({
     email: candidateEmail,
     role: 'candidate',
+    emailVerified: true,
   });
 
   const offerId = await generateUniqueOfferId();
@@ -231,8 +232,9 @@ async function getAuthorizedOfferPdf(offerId, user) {
   const isPlatformAdmin = user.role === 'platform_admin';
   const isCandidateOwner =
     user.role === 'candidate' &&
-    ((offer.candidateId && offer.candidateId.equals(user._id)) ||
-      offer.candidateEmail === user.email.toLowerCase());
+    offer.candidateId &&
+    offer.candidateId.equals(user._id) &&
+    (offer.source !== 'issued' || user.emailVerified);
   const isCompanyAdminOwner =
     user.role === 'company_admin' &&
     offer.companyId &&
@@ -295,8 +297,9 @@ async function updateOfferStatus(offerId, actorUser, { status, reason = '' }) {
 
   if (actorUser.role === 'candidate') {
     const isOwner =
-      (offer.candidateId && offer.candidateId.equals(actorUser._id)) ||
-      offer.candidateEmail === actorUser.email.toLowerCase();
+      offer.candidateId &&
+      offer.candidateId.equals(actorUser._id) &&
+      (offer.source !== 'issued' || actorUser.emailVerified);
     if (!isOwner) {
       throw new AppError('You can only update status on your own offers', 403);
     }

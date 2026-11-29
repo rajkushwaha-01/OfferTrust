@@ -12,15 +12,19 @@ function sortCommitments(commitments) {
   );
 }
 
-function signaturePayload(offerId, expiresAt, commitments) {
-  return JSON.stringify({
+function signaturePayload(offerId, expiresAt, commitments, presentationId) {
+  const payload = {
     offerId: String(offerId),
     expiresAt: new Date(expiresAt).toISOString(),
-    commitments: sortCommitments(commitments).map(({ name, commitment }) => ({
-      name,
-      commitment,
-    })),
-  });
+  };
+  if (presentationId !== undefined) {
+    payload.presentationId = String(presentationId);
+  }
+  payload.commitments = sortCommitments(commitments).map(({ name, commitment }) => ({
+    name,
+    commitment,
+  }));
+  return JSON.stringify(payload);
 }
 
 async function sha256Hex(value) {
@@ -30,12 +34,19 @@ async function sha256Hex(value) {
   ).join('');
 }
 
-async function verifySignature(key, offerId, expiresAt, commitments, signature) {
+async function verifySignature(
+  key,
+  offerId,
+  expiresAt,
+  commitments,
+  signature,
+  presentationId
+) {
   return crypto.subtle.verify(
     { name: 'Ed25519' },
     key,
     decodeBase64Url(signature),
-    encoder.encode(signaturePayload(offerId, expiresAt, commitments))
+    encoder.encode(signaturePayload(offerId, expiresAt, commitments, presentationId))
   );
 }
 
@@ -43,6 +54,9 @@ export async function verifyPassportPresentation(presentation, publicKey, now = 
   try {
     if (!presentation || !Array.isArray(presentation.commitments)) {
       return { valid: false, reason: 'Presentation format is invalid' };
+    }
+    if (typeof presentation.presentationId !== 'string' || !presentation.presentationId) {
+      return { valid: false, reason: 'Presentation ID is missing' };
     }
     const presentationExpiry = Date.parse(presentation.expiresAt);
     if (!Number.isFinite(presentationExpiry) || presentationExpiry <= now) {
@@ -74,7 +88,8 @@ export async function verifyPassportPresentation(presentation, publicKey, now = 
       presentation.offerId,
       presentation.expiresAt,
       presentation.commitments,
-      presentation.signature
+      presentation.signature,
+      presentation.presentationId
     );
     if (!presentationSignatureValid) {
       return { valid: false, reason: 'Presentation signature is invalid' };

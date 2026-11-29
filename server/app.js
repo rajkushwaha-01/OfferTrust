@@ -3,6 +3,8 @@ const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
 const mongoose = require('mongoose');
+const fs = require('fs');
+const path = require('path');
 const { env } = require('./config/env');
 const { apiLimiter } = require('./middleware/rateLimiter');
 const { noSqlSanitizer } = require('./utils/sanitizer');
@@ -53,6 +55,22 @@ app.use('/api/audit', auditRoutes);
 app.use('/api/governance', governanceRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/passports', passportRoutes);
+
+const clientBuildPath = path.resolve(__dirname, '..', 'client', 'dist');
+const clientIndexPath = path.join(clientBuildPath, 'index.html');
+
+if (fs.existsSync(clientIndexPath)) {
+  app.use(express.static(clientBuildPath));
+  app.get('*', (req, res, next) => {
+    if (req.path === '/api' || req.path.startsWith('/api/')) {
+      return next();
+    }
+    if (!req.accepts('html')) {
+      return next();
+    }
+    return res.sendFile(clientIndexPath);
+  });
+}
 
 app.use(notFoundHandler);
 app.use(errorHandler);

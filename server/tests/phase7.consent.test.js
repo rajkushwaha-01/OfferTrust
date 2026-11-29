@@ -95,6 +95,10 @@ async function setupHrAndCandidate() {
       role: 'candidate',
     })
     .expect(201);
+  await User.updateOne(
+    { _id: candReg.body.data.user._id },
+    { $set: { emailVerified: true } }
+  );
 
   const otherCandAgent = request.agent(app);
   await otherCandAgent
