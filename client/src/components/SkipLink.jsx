@@ -1,3 +1,6 @@
+/**
+ * Keyboard-accessible skip link targeting `#main-content`.
+ */
 export default function SkipLink() {
   return (
     <a

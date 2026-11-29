@@ -31,6 +31,13 @@ const STATUS_STYLES = {
   },
 };
 
+/**
+ * Renders a semantic status pill with color-coded indicator dot.
+ *
+ * @param {Object} props
+ * @param {string} [props.status='pending'] - Status key (`verified`, `genuine`, `approved`, `pending`, `rejected`, `expired`).
+ * @param {string} [props.label] - Optional custom label override.
+ */
 export default function StatusBadge({ status = 'pending', label }) {
   const key = String(status).toLowerCase();
   const style = STATUS_STYLES[key] || STATUS_STYLES.pending;

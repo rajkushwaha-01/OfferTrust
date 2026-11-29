@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, ArrowRight, Eye, EyeOff, Info } from 'lucide-react';
 import BrandMark from '../../components/BrandMark';
 import SkipLink from '../../components/SkipLink';
+import RoleSpecificFields from './RoleSpecificFields';
 import { useAuth } from '../../context/AuthContext';
 import { extractErrorMessage } from '../../services/api';
 import { resendEmailVerification } from '../../services/authService';
@@ -40,7 +41,6 @@ export default function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  // Contextual fields
   const [collegeName, setCollegeName] = useState('');
   const [branch, setBranch] = useState('');
   const [rollNumber, setRollNumber] = useState('');
@@ -64,7 +64,6 @@ export default function RegisterPage() {
       setError('Password must be at least 8 characters long');
       return;
     }
-
     if (password !== confirmPassword) {
       setError('Passwords do not match');
       return;
@@ -92,7 +91,9 @@ export default function RegisterPage() {
       const user = await register(payload);
       if (user.role === 'candidate' && !user.emailVerified) {
         setRegisteredCandidateEmail(user.email);
-        setSuccessMessage(`We sent a verification link to ${user.email}. Verify it before accessing offers addressed to you.`);
+        setSuccessMessage(
+          `We sent a verification link to ${user.email}. Verify it before accessing offers addressed to you.`
+        );
         return;
       }
       navigate(getHomePathForRole(user.role), { replace: true });
@@ -147,8 +148,11 @@ export default function RegisterPage() {
             Select a role to configure your account.
           </p>
 
-          {/* Segmented Role Tabs */}
-          <div role="group" aria-label="Select account role" className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 bg-[#FAFAFA] border border-[#E5E5E5] rounded">
+          <div
+            role="group"
+            aria-label="Select account role"
+            className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 bg-[#FAFAFA] border border-[#E5E5E5] rounded"
+          >
             {REGISTER_ROLES.map((item) => {
               const active = item.id === role;
               return (
@@ -173,21 +177,29 @@ export default function RegisterPage() {
             })}
           </div>
 
-          {/* Role Context Note */}
           <div className="mt-3 p-3 bg-[#FAFAFA] border border-[#E5E5E5] rounded flex items-start gap-2 text-xs text-[#525252]">
             <Info className="w-4 h-4 text-[#F97316] shrink-0 mt-0.5" />
             <span>{activeRoleMeta.note}</span>
           </div>
 
           {error && (
-            <div id="register-error" role="alert" aria-live="assertive" className="mt-4 p-3 bg-[#FEF2F2] border border-[#FECACA] rounded flex items-start gap-2 text-xs text-[#B91C1C]">
+            <div
+              id="register-error"
+              role="alert"
+              aria-live="assertive"
+              className="mt-4 p-3 bg-[#FEF2F2] border border-[#FECACA] rounded flex items-start gap-2 text-xs text-[#B91C1C]"
+            >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
           )}
 
           {successMessage && (
-            <div role="status" aria-live="polite" className="mt-4 p-3 bg-[#F0FDF4] border border-[#BBF7D0] rounded text-xs text-[#166534]">
+            <div
+              role="status"
+              aria-live="polite"
+              className="mt-4 p-3 bg-[#F0FDF4] border border-[#BBF7D0] rounded text-xs text-[#166534]"
+            >
               <p>{successMessage}</p>
               {registeredCandidateEmail && (
                 <div className="mt-3 flex flex-wrap gap-3">
@@ -242,96 +254,25 @@ export default function RegisterPage() {
               />
             </div>
 
-            {/* Contextual Fields */}
-            {role === 'candidate' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="register-college" className="block text-xs font-medium text-[#171717] mb-1.5">
-                    College / University
-                  </label>
-                  <input
-                    id="register-college"
-                    type="text"
-                    value={collegeName}
-                    onChange={(e) => setCollegeName(e.target.value)}
-                    placeholder="Institute of Technology"
-                    className="w-full h-9 px-3 bg-white text-[13px] border border-[#E5E5E5] rounded outline-none focus:border-[#F97316]"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="register-branch" className="block text-xs font-medium text-[#171717] mb-1.5">
-                    Branch / Department
-                  </label>
-                  <input
-                    id="register-branch"
-                    type="text"
-                    value={branch}
-                    onChange={(e) => setBranch(e.target.value)}
-                    placeholder="Computer Science"
-                    className="w-full h-9 px-3 bg-white text-[13px] border border-[#E5E5E5] rounded outline-none focus:border-[#F97316]"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="register-roll" className="block text-xs font-medium text-[#171717] mb-1.5">
-                    Roll Number (Optional)
-                  </label>
-                  <input
-                    id="register-roll"
-                    type="text"
-                    value={rollNumber}
-                    onChange={(e) => setRollNumber(e.target.value)}
-                    placeholder="CS2026-042"
-                    className="w-full h-9 px-3 bg-white text-[13px] border border-[#E5E5E5] rounded outline-none focus:border-[#F97316]"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="register-graduation-year" className="block text-xs font-medium text-[#171717] mb-1.5">
-                    Graduation Year
-                  </label>
-                  <input
-                    id="register-graduation-year"
-                    type="number"
-                    min="1990"
-                    max="2035"
-                    value={graduationYear}
-                    onChange={(e) => setGraduationYear(e.target.value)}
-                    placeholder="2026"
-                    className="w-full h-9 px-3 bg-white text-[13px] border border-[#E5E5E5] rounded outline-none focus:border-[#F97316]"
-                  />
-                </div>
-              </div>
-            )}
-
-            {(role === 'hr' || role === 'company_admin') && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="register-company" className="block text-xs font-medium text-[#171717] mb-1.5">
-                    Company Name
-                  </label>
-                  <input
-                    id="register-company"
-                    type="text"
-                    value={requestedCompanyName}
-                    onChange={(e) => setRequestedCompanyName(e.target.value)}
-                    placeholder="Company name"
-                    className="w-full h-9 px-3 bg-white text-[13px] border border-[#E5E5E5] rounded outline-none focus:border-[#F97316]"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="register-designation" className="block text-xs font-medium text-[#171717] mb-1.5">
-                    Designation
-                  </label>
-                  <input
-                    id="register-designation"
-                    type="text"
-                    value={designation}
-                    onChange={(e) => setDesignation(e.target.value)}
-                    placeholder={role === 'hr' ? 'Talent Acquisition Lead' : 'VP People'}
-                    className="w-full h-9 px-3 bg-white text-[13px] border border-[#E5E5E5] rounded outline-none focus:border-[#F97316]"
-                  />
-                </div>
-              </div>
-            )}
+            <RoleSpecificFields
+              role={role}
+              fields={{
+                collegeName,
+                branch,
+                rollNumber,
+                graduationYear,
+                requestedCompanyName,
+                designation,
+              }}
+              setters={{
+                setCollegeName,
+                setBranch,
+                setRollNumber,
+                setGraduationYear,
+                setRequestedCompanyName,
+                setDesignation,
+              }}
+            />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -355,17 +296,16 @@ export default function RegisterPage() {
                     className="absolute right-2.5 text-[#737373] hover:text-[#171717]"
                     aria-label="Toggle password visibility"
                   >
-                    {showPassword ? (
-                      <EyeOff className="w-4 h-4" />
-                    ) : (
-                      <Eye className="w-4 h-4" />
-                    )}
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
               </div>
 
               <div>
-                <label htmlFor="register-confirm-password" className="block text-xs font-medium text-[#171717] mb-1.5">
+                <label
+                  htmlFor="register-confirm-password"
+                  className="block text-xs font-medium text-[#171717] mb-1.5"
+                >
                   Confirm Password
                 </label>
                 <input
@@ -394,10 +334,7 @@ export default function RegisterPage() {
           <div className="mt-6 pt-5 border-t border-[#E5E5E5] text-center">
             <p className="text-xs text-[#737373]">
               Already have an account?{' '}
-              <Link
-                to="/login"
-                className="font-medium text-[#171717] hover:underline underline-offset-2"
-              >
+              <Link to="/login" className="font-medium text-[#171717] hover:underline underline-offset-2">
                 Sign in
               </Link>
             </p>
