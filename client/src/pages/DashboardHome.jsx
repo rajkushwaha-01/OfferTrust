@@ -1,297 +1,424 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
-import { ROLE_LABELS } from '../utils/roles';
-import StatusBadge from '../components/StatusBadge';
 import {
-  ArrowRight,
-  Building2,
-  FileCheck2,
-  Fingerprint,
-  KeyRound,
-  ShieldCheck,
-  Upload,
-} from 'lucide-react';
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { AlertCircle, ArrowRight, Lock, ShieldCheck } from 'lucide-react';
+import StatusBadge from '../components/StatusBadge';
+import { useAuth } from '../context/AuthContext';
+import { extractErrorMessage } from '../services/api';
+import { getDashboardAnalytics } from '../services/analyticsService';
+import { ROLE_LABELS } from '../utils/roles';
 
-const ROLE_SUMMARIES = {
-  candidate: {
-    subtitle:
-      'Upload received offer letters, review AI fraud analysis, and govern candidate data consent.',
-    steps: [
-      {
-        phase: 'Phase 5',
-        title: 'Upload Offer Letter',
-        description: 'Submit PDF or image offer letters for SHA-256 hashing and Gemini analysis.',
-      },
-      {
-        phase: 'Phase 6',
-        title: 'Duplicate & Collision Checks',
-        description: 'Detect reused Offer IDs and conflicting parallel offers.',
-      },
-      {
-        phase: 'Phase 7',
-        title: 'Privacy & Consent Engine',
-        description: 'Control field-level visibility and approve or revoke HR access requests.',
-      },
-    ],
-  },
-  hr: {
-    subtitle:
-      'Issue official QR-enabled offer letters, verify documents, and request consented candidate details.',
-    steps: [
-      {
-        phase: 'Phase 2',
-        title: 'Company Onboarding',
-        description: 'Link to a verified company and await Company Admin HR approval.',
-      },
-      {
-        phase: 'Phase 3',
-        title: 'Official Offer Issuance',
-        description: 'Generate PDF offers with embedded QR codes and SHA-256 hashes.',
-      },
-      {
-        phase: 'Phase 7',
-        title: 'Consented Access',
-        description: 'Request candidate offer fields with explicit purpose and expiry.',
-      },
-    ],
-  },
-  company_admin: {
-    subtitle:
-      'Register and verify your corporate entity, approve HR users, and monitor company offers.',
-    steps: [
-      {
-        phase: 'Phase 2',
-        title: 'Company Profile & Domain',
-        description: 'Submit corporate registration details and official email domain.',
-      },
-      {
-        phase: 'Phase 2',
-        title: 'HR Approval Queue',
-        description: 'Review and approve HR recruiters registering under your organization.',
-      },
-      {
-        phase: 'Phase 9',
-        title: 'Company Audit Logs',
-        description: 'Track all offer issuance and verification events under your company.',
-      },
-    ],
-  },
-  placement_coordinator: {
-    subtitle:
-      'Monitor aggregated company-wise and branch-wise placement statistics with strict privacy safeguards.',
-    steps: [
-      {
-        phase: 'Phase 11',
-        title: 'Aggregated Placement Metrics',
-        description: 'Inspect company-wise and branch-wise counts where cohort size >= 5.',
-      },
-      {
-        phase: 'Privacy Rule',
-        title: 'Zero Confidential Exposure',
-        description: 'Individual candidate offers and salaries are strictly masked from coordinator views.',
-      },
-      {
-        phase: 'Phase 11',
-        title: 'Status Outcomes',
-        description: 'Track aggregated Accepted, Declined, and Joined distributions.',
-      },
-    ],
-  },
-  platform_admin: {
-    subtitle:
-      'Verify companies, investigate fraud reports, manage the blacklist, and verify audit chain integrity.',
-    steps: [
-      {
-        phase: 'Phase 2',
-        title: 'Company Verification Queue',
-        description: 'Approve or reject pending company registrations before they issue offers.',
-      },
-      {
-        phase: 'Phase 10',
-        title: 'Fraud & Blacklist Governance',
-        description: 'Investigate flagged entities, record written reasons, and review appeals.',
-      },
-      {
-        phase: 'Phase 9',
-        title: 'Audit Chain Integrity',
-        description: 'Recompute SHA-256 hash chains across the global append-only audit log.',
-      },
-    ],
-  },
-};
+function KpiCard({ label, value, subtext }) {
+  return (
+    <div className="p-4 bg-white border border-[#E5E5E5] rounded">
+      <span className="text-[11px] text-[#737373]">{label}</span>
+      <p className="mt-1 text-2xl font-semibold font-mono text-[#171717]">
+        {value}
+      </p>
+      {subtext && <p className="mt-0.5 text-[11px] text-[#737373]">{subtext}</p>}
+    </div>
+  );
+}
+
+function StatusBarChart({ title, data, dataKey = 'count', xKey = 'status', color = '#F97316' }) {
+  const hasData = (data || []).some((d) => Number(d[dataKey]) > 0);
+
+  return (
+    <div className="bg-white border border-[#E5E5E5] rounded p-5 space-y-4">
+      <h2 className="text-sm font-semibold text-[#171717]">{title}</h2>
+      {!hasData ? (
+        <div className="h-56 flex items-center justify-center text-xs text-[#737373] border border-dashed border-[#E5E5E5] rounded bg-[#FAFAFA]">
+          No recorded data yet for this chart.
+        </div>
+      ) : (
+        <div className="h-56 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={data} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#E5E5E5" vertical={false} />
+              <XAxis
+                dataKey={xKey}
+                tick={{ fontSize: 11, fill: '#737373' }}
+                axisLine={{ stroke: '#E5E5E5' }}
+                tickLine={false}
+              />
+              <YAxis
+                allowDecimals={false}
+                tick={{ fontSize: 11, fill: '#737373' }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: '#FFFFFF',
+                  borderColor: '#E5E5E5',
+                  fontSize: '12px',
+                  borderRadius: '4px',
+                }}
+              />
+              <Bar dataKey={dataKey} fill={color} radius={[3, 3, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function DashboardHome() {
   const { user } = useAuth();
-  const roleInfo = ROLE_SUMMARIES[user?.role] || ROLE_SUMMARIES.candidate;
+  const [analytics, setAnalytics] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    getDashboardAnalytics()
+      .then((res) => {
+        if (active) setAnalytics(res);
+      })
+      .catch((err) => {
+        if (active) setError(extractErrorMessage(err, 'Failed to load dashboard analytics'));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.role]);
+
   const roleLabel = ROLE_LABELS[user?.role] || 'User';
+  const kpis = analytics?.kpis || {};
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#E5E5E5]">
+      <div className="pb-5 border-b border-[#E5E5E5] flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-[#737373]">
             <span>Workspace</span>
             <span className="text-[#E5E5E5]">/</span>
             <span className="text-[#171717] font-medium">{roleLabel}</span>
           </div>
-          <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-[#171717]">
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#171717]">
             Welcome, {user?.name}
           </h1>
-          <p className="mt-1 text-sm text-[#737373] max-w-2xl">
-            {roleInfo.subtitle}
-          </p>
         </div>
 
-        <div className="flex items-center gap-2.5 self-start md:self-auto px-3 py-2 rounded border border-[#E5E5E5] bg-[#FAFAFA] text-xs">
-          <KeyRound className="w-3.5 h-3.5 text-[#737373]" />
-          <span className="text-[#737373]">Account Status:</span>
+        <div className="flex items-center gap-2.5 px-3 py-1.5 rounded border border-[#E5E5E5] bg-[#FAFAFA] text-xs">
+          <ShieldCheck className="w-3.5 h-3.5 text-[#16A34A]" />
           <StatusBadge
-            status={user?.role === 'hr' && user?.hrApprovalStatus === 'pending' ? 'pending' : 'verified'}
+            status={
+              user?.role === 'hr' && user?.hrApprovalStatus === 'pending'
+                ? 'pending'
+                : 'verified'
+            }
             label={
               user?.role === 'hr' && user?.hrApprovalStatus === 'pending'
-                ? 'HR Pending Company Approval'
+                ? 'HR Pending Approval'
                 : 'Active'
             }
           />
         </div>
       </div>
 
-      {/* Role Workflow Modules */}
-      <section className="rounded border border-[#E5E5E5] bg-[#FAFAFA] p-6">
-        <div className="flex items-center justify-between gap-4 mb-5">
-          <div>
-            <span className="text-[10px] font-mono uppercase tracking-widest text-[#F97316] font-medium">
-              Workspace Modules
-            </span>
-            <h2 className="mt-0.5 text-base font-semibold text-[#171717]">
-              {roleLabel} capabilities
-            </h2>
-          </div>
-          <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-white border border-[#E5E5E5] text-[#737373]">
-            Phase 2 Active
-          </span>
+      {error && (
+        <div className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded flex items-center gap-2 text-xs text-[#DC2626]">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
         </div>
+      )}
 
-        {(user?.role === 'company_admin' ||
-          user?.role === 'hr' ||
-          user?.role === 'platform_admin') && (
-          <div className="mb-4 p-4 bg-white border border-[#E5E5E5] rounded flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs">
-              <span className="font-semibold text-[#171717]">
-                {user.role === 'company_admin'
-                  ? 'Manage Company Verification & HR Team'
-                  : user.role === 'hr'
-                  ? 'Complete HR Company Onboarding'
-                  : 'Review Pending Company Registrations'}
-              </span>
-              <p className="text-[#737373] mt-0.5">
-                {user.role === 'company_admin'
-                  ? 'Submit your corporate domain, upload registration documents, and approve HR users.'
-                  : user.role === 'hr'
-                  ? 'Link your HR account to a verified company or redeem an invite code.'
-                  : 'Inspect company verification documents and approve or reject organizations.'}
-              </p>
-            </div>
-            <Link
-              to={
-                user.role === 'company_admin'
-                  ? '/dashboard/company-admin/team'
-                  : user.role === 'hr'
-                  ? '/dashboard/hr/onboarding'
-                  : '/dashboard/admin/companies'
-              }
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-medium rounded transition-colors"
-            >
-              <span>Open Module</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-        )}
+      {loading ? (
+        <div className="py-16 text-center text-xs font-mono text-[#737373]">
+          Loading real-time analytics...
+        </div>
+      ) : (
+        <>
+          {/* CANDIDATE DASHBOARD */}
+          {user?.role === 'candidate' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <KpiCard label="Total Offers" value={kpis.totalOffers ?? 0} />
+                <KpiCard label="Verified Offers" value={kpis.verifiedOffers ?? 0} />
+                <KpiCard label="Pending Verification" value={kpis.pendingOffers ?? 0} />
+                <KpiCard label="Rejected / Suspicious" value={kpis.rejectedOffers ?? 0} />
+              </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {roleInfo.steps.map((step, idx) => (
-            <div
-              key={step.title}
-              className="p-5 bg-white border border-[#E5E5E5] rounded flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-[11px] font-mono text-[#737373]">
-                    0{idx + 1} · {step.phase}
-                  </span>
-                  {idx === 0 && <Upload className="w-4 h-4 text-[#737373]" />}
-                  {idx === 1 && <Building2 className="w-4 h-4 text-[#737373]" />}
-                  {idx === 2 && <ShieldCheck className="w-4 h-4 text-[#737373]" />}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+                <div className="lg:col-span-2">
+                  <StatusBarChart
+                    title="Offer Status Summary"
+                    data={analytics?.statusDistribution || []}
+                  />
                 </div>
-                <h3 className="text-sm font-semibold text-[#171717]">{step.title}</h3>
-                <p className="mt-1.5 text-xs text-[#737373] leading-relaxed">
-                  {step.description}
-                </p>
+                <div className="bg-white border border-[#E5E5E5] rounded p-5 space-y-3">
+                  <h2 className="text-sm font-semibold text-[#171717]">Quick Actions</h2>
+                  <Link
+                    to="/dashboard/candidate/verify"
+                    className="flex items-center justify-between p-3 border border-[#E5E5E5] hover:border-[#F97316] rounded text-xs font-medium"
+                  >
+                    <span>Upload &amp; Verify Offer</span>
+                    <ArrowRight className="w-3.5 h-3.5 text-[#F97316]" />
+                  </Link>
+                  <Link
+                    to="/dashboard/candidate/offers"
+                    className="flex items-center justify-between p-3 border border-[#E5E5E5] hover:border-[#171717] rounded text-xs font-medium"
+                  >
+                    <span>View &amp; Compare My Offers</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                  <Link
+                    to="/dashboard/candidate/privacy"
+                    className="flex items-center justify-between p-3 border border-[#E5E5E5] hover:border-[#171717] rounded text-xs font-medium"
+                  >
+                    <span>Manage Privacy &amp; Consent</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
               </div>
             </div>
-          ))}
-        </div>
-      </section>
+          )}
 
-      {/* Account Session Summary */}
-      <section className="border border-[#E5E5E5] rounded bg-white">
-        <div className="px-5 py-3.5 border-b border-[#E5E5E5] flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <FileCheck2 className="w-4 h-4 text-[#737373]" />
-            <h3 className="text-sm font-semibold text-[#171717]">
-              Authenticated Identity Record
-            </h3>
-          </div>
-          <span className="text-[11px] font-mono text-[#737373]">httpOnly JWT</span>
-        </div>
+          {/* HR DASHBOARD */}
+          {user?.role === 'hr' && (
+            <div className="space-y-6">
+              {!analytics?.linked && (
+                <div className="p-4 bg-[#FFFBEB] border border-[#FDE68A] rounded flex flex-wrap items-center justify-between gap-3 text-xs text-[#D97706]">
+                  <span>
+                    Link your HR account to a verified company to begin issuing official offers.
+                  </span>
+                  <Link
+                    to="/dashboard/hr/onboarding"
+                    className="px-3 py-1.5 bg-[#F97316] text-white rounded font-medium"
+                  >
+                    Complete Onboarding
+                  </Link>
+                </div>
+              )}
 
-        <div className="p-5 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-          <div>
-            <span className="block text-[#737373] mb-1">Registered Email</span>
-            <span className="font-mono text-[#171717]">{user?.email}</span>
-          </div>
-          <div>
-            <span className="block text-[#737373] mb-1">Assigned Role</span>
-            <span className="font-medium text-[#171717]">{roleLabel}</span>
-          </div>
-          <div>
-            <span className="block text-[#737373] mb-1">User ID</span>
-            <span className="font-mono text-[#171717]">{user?._id}</span>
-          </div>
-        </div>
-      </section>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <KpiCard label="Issued Offers" value={kpis.issuedOffers ?? 0} />
+                <KpiCard label="Verified Offers" value={kpis.verifiedOffers ?? 0} />
+                <KpiCard label="Pending Reviews" value={kpis.pendingReviews ?? 0} />
+              </div>
 
-      {/* Architecture Footer */}
-      <div className="pt-4 border-t border-[#E5E5E5] grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-        <div className="p-4 rounded border border-[#E5E5E5] bg-[#FAFAFA] flex items-start gap-2.5">
-          <Fingerprint className="w-4 h-4 text-[#F97316] shrink-0 mt-0.5" />
-          <div>
-            <p className="font-medium text-[#171717]">Backend RBAC Enforced</p>
-            <p className="mt-0.5 text-[#737373]">
-              Every protected endpoint validates session cookie, role, and ownership.
-            </p>
-          </div>
-        </div>
-        <div className="p-4 rounded border border-[#E5E5E5] bg-[#FAFAFA] flex items-start gap-2.5">
-          <ShieldCheck className="w-4 h-4 text-[#16A34A] shrink-0 mt-0.5" />
-          <div>
-            <p className="font-medium text-[#171717]">Bcrypt Password Security</p>
-            <p className="mt-0.5 text-[#737373]">
-              Credentials are hashed with bcrypt and never returned in API payloads.
-            </p>
-          </div>
-        </div>
-        <div className="p-4 rounded border border-[#E5E5E5] bg-[#FAFAFA] flex items-start gap-2.5">
-          <KeyRound className="w-4 h-4 text-[#171717] shrink-0 mt-0.5" />
-          <div>
-            <p className="font-medium text-[#171717]">Session Isolation</p>
-            <p className="mt-0.5 text-[#737373]">
-              JWT tokens are stored exclusively in httpOnly cookies.
-            </p>
-          </div>
-        </div>
-      </div>
+              <StatusBarChart
+                title="Company Offer Status Distribution"
+                data={analytics?.statusDistribution || []}
+              />
+            </div>
+          )}
+
+          {/* COMPANY ADMIN DASHBOARD */}
+          {user?.role === 'company_admin' && (
+            <div className="space-y-6">
+              {!analytics?.linked && (
+                <div className="p-4 bg-[#FFFBEB] border border-[#FDE68A] rounded flex flex-wrap items-center justify-between gap-3 text-xs text-[#D97706]">
+                  <span>
+                    Register your company and upload verification documents to get started.
+                  </span>
+                  <Link
+                    to="/dashboard/company-admin/team"
+                    className="px-3 py-1.5 bg-[#F97316] text-white rounded font-medium"
+                  >
+                    Register Company
+                  </Link>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <KpiCard label="Issued Offers" value={kpis.totalOffers ?? 0} />
+                <KpiCard label="Verified Offers" value={kpis.verifiedOffers ?? 0} />
+                <KpiCard
+                  label="Approved HR Users"
+                  value={kpis.approvedHr ?? 0}
+                  subtext={`${kpis.pendingHr ?? 0} pending approval`}
+                />
+                <KpiCard label="Company Audit Events" value={kpis.totalAuditEvents ?? 0} />
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <StatusBarChart
+                  title="Company Offer Status Distribution"
+                  data={analytics?.statusDistribution || []}
+                />
+                <StatusBarChart
+                  title="HR Issuance Activity"
+                  data={analytics?.hrActivity || []}
+                  dataKey="offersIssued"
+                  xKey="hrName"
+                  color="#171717"
+                />
+              </div>
+
+              {(analytics?.auditSummary || []).length > 0 && (
+                <div className="bg-white border border-[#E5E5E5] rounded p-5 space-y-3">
+                  <h2 className="text-sm font-semibold text-[#171717]">
+                    Company Audit Activity Summary
+                  </h2>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                    {analytics.auditSummary.map((item) => (
+                      <div
+                        key={item.action}
+                        className="p-3 bg-[#FAFAFA] border border-[#E5E5E5] rounded"
+                      >
+                        <span className="font-mono text-[10px] text-[#737373]">
+                          {item.action}
+                        </span>
+                        <p className="mt-1 font-mono text-base font-semibold text-[#171717]">
+                          {item.count}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* PLACEMENT COORDINATOR DASHBOARD */}
+          {user?.role === 'placement_coordinator' && (
+            <div className="space-y-6">
+              <div className="p-4 bg-[#FAFAFA] border border-[#E5E5E5] rounded flex items-start gap-2.5 text-xs text-[#525252]">
+                <Lock className="w-4 h-4 text-[#F97316] shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-semibold text-[#171717]">
+                    Privacy Threshold Active (Minimum Group Size: {analytics?.minGroupSize ?? 5} Offers)
+                  </span>
+                  <p className="mt-0.5 text-[#737373]">
+                    Aggregated groups with fewer than 5 offers are suppressed to protect student and company confidentiality. Suppressed: {analytics?.suppressedCompanyGroups ?? 0} company group(s), {analytics?.suppressedBranchGroups ?? 0} branch group(s).
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <KpiCard
+                  label="Total Official Offers"
+                  value={kpis.suppressed ? '—' : kpis.totalOffers ?? 0}
+                  subtext={kpis.suppressed ? 'Cohort < 5 suppressed' : undefined}
+                />
+                <KpiCard
+                  label="Accepted"
+                  value={kpis.suppressed ? '—' : kpis.accepted ?? 0}
+                />
+                <KpiCard
+                  label="Declined"
+                  value={kpis.suppressed ? '—' : kpis.declined ?? 0}
+                />
+                <KpiCard
+                  label="Joined"
+                  value={kpis.suppressed ? '—' : kpis.joined ?? 0}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="bg-white border border-[#E5E5E5] rounded p-5 space-y-4">
+                  <h2 className="text-sm font-semibold text-[#171717]">
+                    Company-Wise Outcomes (5+ Offers)
+                  </h2>
+                  {(analytics?.companyStats || []).length === 0 ? (
+                    <div className="h-56 flex items-center justify-center text-xs text-[#737373] border border-dashed border-[#E5E5E5] rounded bg-[#FAFAFA] px-4 text-center">
+                      No company has reached the 5-offer privacy threshold yet.
+                    </div>
+                  ) : (
+                    <div className="h-56 w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={analytics.companyStats}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#E5E5E5" vertical={false} />
+                          <XAxis dataKey="companyName" tick={{ fontSize: 11, fill: '#737373' }} />
+                          <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#737373' }} />
+                          <Tooltip />
+                          <Bar dataKey="accepted" fill="#16A34A" name="Accepted" />
+                          <Bar dataKey="joined" fill="#F97316" name="Joined" />
+                          <Bar dataKey="declined" fill="#DC2626" name="Declined" />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  )}
+                </div>
+
+                <div className="bg-white border border-[#E5E5E5] rounded p-5 space-y-4">
+                  <h2 className="text-sm font-semibold text-[#171717]">
+                    Branch-Wise Outcomes (5+ Offers)
+                  </h2>
+                  {(analytics?.branchStats || []).length === 0 ? (
+                    <div className="h-56 flex items-center justify-center text-xs text-[#737373] border border-dashed border-[#E5E5E5] rounded bg-[#FAFAFA] px-4 text-center">
+                      No branch has reached the 5-offer privacy threshold yet.
+                    </div>
+                  ) : (
+                    <div className="h-56 w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={analytics.branchStats}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#E5E5E5" vertical={false} />
+                          <XAxis dataKey="branch" tick={{ fontSize: 11, fill: '#737373' }} />
+                          <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#737373' }} />
+                          <Tooltip />
+                          <Bar dataKey="accepted" fill="#16A34A" name="Accepted" />
+                          <Bar dataKey="joined" fill="#F97316" name="Joined" />
+                          <Bar dataKey="declined" fill="#DC2626" name="Declined" />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* PLATFORM ADMIN DASHBOARD */}
+          {user?.role === 'platform_admin' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <KpiCard
+                  label="Total Companies"
+                  value={kpis.totalCompanies ?? 0}
+                  subtext={`${kpis.verifiedCompanies ?? 0} verified · ${kpis.pendingCompanies ?? 0} pending`}
+                />
+                <KpiCard
+                  label="Total Offers"
+                  value={kpis.totalOffers ?? 0}
+                  subtext={`${kpis.issuedOffers ?? 0} issued · ${kpis.uploadedOffers ?? 0} uploaded`}
+                />
+                <KpiCard
+                  label="Fraud Reports"
+                  value={kpis.totalFraudReports ?? 0}
+                  subtext={`${kpis.pendingFraudReports ?? 0} open · ${kpis.confirmedFraudReports ?? 0} confirmed`}
+                />
+                <KpiCard
+                  label="Blacklist Entries"
+                  value={kpis.activeBlacklist ?? 0}
+                  subtext={`${kpis.revokedBlacklist ?? 0} revoked`}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <StatusBarChart
+                  title="Verification Funnel"
+                  data={analytics?.verificationFunnel || []}
+                  xKey="stage"
+                  color="#F97316"
+                />
+                <StatusBarChart
+                  title="Company Verification Breakdown"
+                  data={analytics?.companyBreakdown || []}
+                  xKey="status"
+                  color="#171717"
+                />
+              </div>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }
