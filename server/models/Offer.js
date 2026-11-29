@@ -1,12 +1,9 @@
 const mongoose = require('mongoose');
-
-const OFFER_STATUSES = ['Offered', 'Accepted', 'Declined', 'Withdrawn', 'Joined', 'Expired'];
-const VERIFICATION_STATUSES = [
-  'Verified',
-  'Pending Verification',
-  'Suspicious',
-  'Rejected',
-];
+const {
+  OFFER_STATUSES,
+  VERIFICATION_STATUSES,
+  CURRENCIES,
+} = require('../constants');
 
 const offerSchema = new mongoose.Schema(
   {
@@ -85,7 +82,7 @@ const offerSchema = new mongoose.Schema(
     },
     currency: {
       type: String,
-      enum: ['INR', 'USD', 'EUR', 'GBP'],
+      enum: CURRENCIES,
       default: 'INR',
     },
     ctc: {

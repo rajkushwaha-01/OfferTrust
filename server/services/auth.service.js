@@ -46,6 +46,9 @@ function buildUserProfile(payload) {
 /**
  * Registers a new user, hashes password, optionally dispatches email verification,
  * and returns the sanitized user plus a signed JWT.
+ *
+ * @param {Object} payload
+ * @returns {Promise<{ user: import('../types/jsdoc').User, token: string }>}
  */
 async function registerUser(payload) {
   const email = payload.email.toLowerCase().trim();

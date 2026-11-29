@@ -13,7 +13,7 @@ function resolveEffectiveStatus(offer, company) {
  * Verifies an official Offer ID for public lookup without exposing PII or salary.
  *
  * @param {string} offerId - Public Offer ID.
- * @returns {Promise<{ found: boolean, payload: Object }>}
+ * @returns {Promise<{ found: boolean, payload: import('../types/jsdoc').PublicVerifyResult | { result: string, offerId: string } }>}
  */
 async function verifyPublicOfferById(offerId) {
   const cleanId = String(offerId || '').trim();

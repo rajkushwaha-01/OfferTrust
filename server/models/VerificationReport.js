@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { VERIFICATION_STATUSES } = require('../constants');
 
 const verificationReportSchema = new mongoose.Schema(
   {
@@ -75,7 +76,7 @@ const verificationReportSchema = new mongoose.Schema(
     },
     verificationStatus: {
       type: String,
-      enum: ['Verified', 'Pending Verification', 'Suspicious', 'Rejected'],
+      enum: VERIFICATION_STATUSES,
       required: true,
     },
     signals: [

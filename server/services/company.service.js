@@ -78,10 +78,10 @@ async function updateExistingCompany(company, adminUser, payload, officialDomain
 /**
  * Registers a new company or updates an existing company owned by a company admin.
  *
- * @param {Object} adminUser - Authenticated `company_admin` user.
+ * @param {import('../types/jsdoc').User} adminUser - Authenticated `company_admin` user.
  * @param {Object} payload - Company registration fields.
  * @param {Express.Multer.File} [file] - Verification document upload.
- * @returns {Promise<Object>} Registered/updated Company JSON.
+ * @returns {Promise<import('../types/jsdoc').Company>} Registered/updated Company JSON.
  * @throws {AppError} 400/403/404/409 on validation, authorization, or domain conflicts.
  */
 async function registerOrUpdateCompany(adminUser, payload, file) {

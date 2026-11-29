@@ -287,6 +287,11 @@ async function persistExtractedOfferAndReport(ctx) {
  * Uploads an offer document, hashes it, extracts metadata via Gemini (with safe fallback),
  * evaluates deterministic fraud signals, runs privacy-safe duplicate checks, and records
  * audit & notification entries.
+ *
+ * @param {import('../types/jsdoc').User} user
+ * @param {Express.Multer.File} file
+ * @param {{ claimedOfferId?: string, geminiClient?: Object }} [options]
+ * @returns {Promise<{ offer: import('../types/jsdoc').Offer, report: import('../types/jsdoc').VerificationReport }>}
  */
 async function uploadAndVerifyOffer(user, file, options = {}) {
   if (!file) {

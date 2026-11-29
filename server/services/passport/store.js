@@ -58,8 +58,8 @@ async function ensureCompanyKeyPair(companyId) {
 /**
  * Builds, signs, and persists an Offer Passport on the given Offer document.
  *
- * @param {Object} offer - Offer Mongoose document.
- * @param {Object} company - Issuing Company document.
+ * @param {import('../../types/jsdoc').Offer} offer - Offer Mongoose document.
+ * @param {import('../../types/jsdoc').Company} company - Issuing Company document.
  * @returns {Promise<Object>} Signed passport payload.
  */
 async function buildAndStorePassport(offer, company) {

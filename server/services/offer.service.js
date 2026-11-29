@@ -101,6 +101,11 @@ async function recordOfferIssuanceEffects({ offer, company, hrUser, candidateUse
 /**
  * Issues an official QR-enabled PDF offer with SHA-256 digest, Offer Passport,
  * candidate notification, and audit log entry.
+ *
+ * @param {import('../types/jsdoc').User} hrUser
+ * @param {import('../types/jsdoc').Company} company
+ * @param {import('../types/jsdoc').IssueOfferInput} payload
+ * @returns {Promise<{ offer: import('../types/jsdoc').Offer, duplicateWarnings: Array<import('../types/jsdoc').DuplicateReference> }>}
  */
 async function issueOfficialOffer(hrUser, company, payload) {
   const { ctc, fixedSalary, variableSalary, joiningDate, expiryDate } =
@@ -237,10 +242,13 @@ function validateStatusTransition(offer, actorUser, nextStatus) {
  * Transitions an offer's status, refreshes any signed Offer Passport,
  * notifies the counterparty, and records an audit log entry.
  *
+/**
+ * Updates an offer's lifecycle status with role-specific transition validation.
+ *
  * @param {string} offerId - Offer ID.
- * @param {Object} actorUser - Authenticated candidate, HR, or company_admin.
+ * @param {import('../types/jsdoc').User} actorUser - Authenticated candidate, HR, or company_admin.
  * @param {{ status: string, reason?: string }} input - Transition payload.
- * @returns {Promise<Object>} Updated Offer JSON.
+ * @returns {Promise<import('../types/jsdoc').Offer>} Updated Offer JSON.
  */
 async function updateOfferStatus(offerId, actorUser, { status, reason = '' }) {
   const offer = await Offer.findOne({ offerId: offerId.trim() });

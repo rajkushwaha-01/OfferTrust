@@ -1,13 +1,6 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcrypt');
-
-const ROLES = [
-  'candidate',
-  'hr',
-  'company_admin',
-  'placement_coordinator',
-  'platform_admin',
-];
+const { ROLES } = require('../constants');
 
 const userSchema = new mongoose.Schema(
   {
