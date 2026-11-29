@@ -178,11 +178,6 @@ export default function DashboardLayout() {
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-mono text-[#737373]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A]" />
-              Session Active
-            </span>
-            <span className="hidden sm:block h-4 w-px bg-[#E5E5E5]" />
             <Link
               to="/dashboard/notifications"
               title="Notifications"

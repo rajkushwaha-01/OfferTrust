@@ -60,9 +60,6 @@ export default function LoginPage() {
           <h1 className="text-xl font-semibold text-[#171717] tracking-tight">
             Sign in to OfferTrust
           </h1>
-          <p className="text-[13px] text-[#737373] mt-1 leading-relaxed">
-            Access your role workspace to manage offers, verifications, and consent.
-          </p>
 
           {error && (
             <div className="mt-4 p-3 bg-[#FEF2F2] border border-[#FECACA] rounded flex items-start gap-2 text-xs text-[#DC2626]">
@@ -158,10 +155,6 @@ export default function LoginPage() {
               <span className="text-[11px] font-mono text-[#737373]">Verify →</span>
             </Link>
           </div>
-
-          <p className="mt-5 pt-4 border-t border-[#E5E5E5] text-center text-[11px] font-mono text-[#737373]">
-            Protected via httpOnly JWT session cookies
-          </p>
         </div>
       </main>
     </div>

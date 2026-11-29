@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertCircle, FileText, ShieldCheck, Upload } from 'lucide-react';
+import { AlertCircle, FileText, Upload } from 'lucide-react';
 import VerificationReportView from '../../components/VerificationReportView';
 import { extractErrorMessage } from '../../services/api';
 import { uploadAndVerifyOffer } from '../../services/offerService';
@@ -37,19 +37,13 @@ export default function UploadVerifyPage() {
 
   return (
     <div className="space-y-8">
-      <div className="pb-4 border-b border-[#E5E5E5] flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[#171717]">
-            Upload &amp; Verify Offer Letter
-          </h1>
-          <p className="mt-1 text-xs text-[#737373]">
-            Run SHA-256 hash checks, Gemini AI extraction, domain validation, and fraud signal scoring.
-          </p>
-        </div>
-        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#E5E5E5] bg-[#FAFAFA] text-[11px] font-mono text-[#737373]">
-          <ShieldCheck className="w-3.5 h-3.5 text-[#16A34A]" />
-          <span>Untrusted Document Sandbox Active</span>
-        </div>
+      <div className="pb-4 border-b border-[#E5E5E5]">
+        <h1 className="text-xl font-semibold tracking-tight text-[#171717]">
+          Upload &amp; Verify Offer
+        </h1>
+        <p className="mt-1 text-xs text-[#737373]">
+          Upload a PDF or image offer letter to run SHA-256 hash, domain, and fraud signal checks.
+        </p>
       </div>
 
       {/* Upload Form Card */}

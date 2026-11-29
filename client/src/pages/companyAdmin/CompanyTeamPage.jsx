@@ -262,7 +262,7 @@ export default function CompanyTeamPage() {
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Acme Systems Pvt Ltd"
+                placeholder="Legal company name"
                 className="w-full h-9 px-3 text-xs border border-[#E5E5E5] rounded outline-none focus:border-[#F97316]"
               />
             </div>

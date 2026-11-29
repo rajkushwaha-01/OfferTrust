@@ -255,7 +255,7 @@ export default function IssueOfferPage() {
                     type="text"
                     value={candidateName}
                     onChange={(e) => setCandidateName(e.target.value)}
-                    placeholder="Aarav Sharma"
+                    placeholder="Candidate name"
                     className="w-full h-9 px-3 text-xs border border-[#E5E5E5] rounded outline-none focus:border-[#F97316]"
                   />
                 </div>

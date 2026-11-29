@@ -179,14 +179,11 @@ export default function PublicVerifyPage() {
         <div className="max-w-[640px] mx-auto space-y-6">
           {/* Header Block */}
           <div>
-            <span className="inline-block text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded border border-[#E5E5E5] bg-[#FAFAFA] text-[#737373]">
-              Public Record Verification
-            </span>
-            <h1 className="mt-2.5 text-2xl font-semibold tracking-tight text-[#171717]">
+            <h1 className="text-2xl font-semibold tracking-tight text-[#171717]">
               Verify Employment Offer
             </h1>
             <p className="mt-1 text-xs text-[#737373] leading-relaxed">
-              Confirm whether an Offer ID or QR code corresponds to an official offer issued by a verified organization.
+              Enter an Offer ID or scan a QR image to check if an offer was issued by a verified organization.
             </p>
           </div>
 

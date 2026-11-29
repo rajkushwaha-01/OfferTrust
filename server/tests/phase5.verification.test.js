@@ -1,5 +1,6 @@
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test_only_ephemeral_jwt_secret_for_phase5_suite';
+process.env.GEMINI_API_KEY = '';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

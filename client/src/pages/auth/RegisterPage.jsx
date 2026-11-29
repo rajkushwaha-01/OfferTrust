@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowRight, Eye, EyeOff, Info, ShieldCheck } from 'lucide-react';
+import { AlertCircle, ArrowRight, Eye, EyeOff, Info } from 'lucide-react';
 import BrandMark from '../../components/BrandMark';
 import { useAuth } from '../../context/AuthContext';
 import { extractErrorMessage } from '../../services/api';
@@ -118,20 +118,11 @@ export default function RegisterPage() {
 
       <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
         <div className="w-full max-w-[500px] bg-white border border-[#E5E5E5] rounded p-6 sm:p-8">
-          <div className="flex items-center gap-2 mb-4">
-            <div className="w-7 h-7 bg-[#F97316] rounded flex items-center justify-center text-white">
-              <ShieldCheck className="w-4 h-4" />
-            </div>
-            <span className="text-[11px] font-mono uppercase tracking-wider px-2 py-0.5 bg-[#FAFAFA] border border-[#E5E5E5] rounded text-[#737373]">
-              Account Onboarding
-            </span>
-          </div>
-
           <h1 className="text-xl font-semibold text-[#171717] tracking-tight">
             Create your OfferTrust account
           </h1>
           <p className="text-[13px] text-[#737373] mt-1">
-            Select your role to configure permissions and workspace tools.
+            Select a role to configure your account.
           </p>
 
           {/* Segmented Role Tabs */}
@@ -181,7 +172,7 @@ export default function RegisterPage() {
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Aarav Sharma"
+                placeholder="Full name"
                 className="w-full h-9 px-3 bg-white text-[13px] border border-[#E5E5E5] rounded outline-none focus:border-[#F97316] focus:ring-1 focus:ring-[#F97316]"
               />
             </div>
@@ -266,7 +257,7 @@ export default function RegisterPage() {
                     type="text"
                     value={requestedCompanyName}
                     onChange={(e) => setRequestedCompanyName(e.target.value)}
-                    placeholder="Acme Systems Pvt Ltd"
+                    placeholder="Company name"
                     className="w-full h-9 px-3 bg-white text-[13px] border border-[#E5E5E5] rounded outline-none focus:border-[#F97316]"
                   />
                 </div>

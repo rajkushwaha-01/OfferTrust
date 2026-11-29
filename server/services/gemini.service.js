@@ -52,7 +52,10 @@ function cleanJsonResponse(rawText) {
 
 function getGeminiClient(clientOverride) {
   if (clientOverride) return clientOverride;
-  const apiKey = process.env.GEMINI_API_KEY || env.GEMINI_API_KEY;
+  const apiKey =
+    process.env.GEMINI_API_KEY !== undefined
+      ? process.env.GEMINI_API_KEY
+      : env.GEMINI_API_KEY;
   if (!apiKey || apiKey.startsWith('replace_with_')) {
     return null;
   }

@@ -9,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { AlertCircle, ArrowRight, Lock, ShieldCheck } from 'lucide-react';
+import { AlertCircle, ArrowRight, Lock } from 'lucide-react';
 import StatusBadge from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 import { extractErrorMessage } from '../services/api';
@@ -102,33 +102,19 @@ export default function DashboardHome() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="pb-5 border-b border-[#E5E5E5] flex flex-wrap items-end justify-between gap-4">
+      <div className="pb-4 border-b border-[#E5E5E5] flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-[#737373]">
-            <span>Workspace</span>
-            <span className="text-[#E5E5E5]">/</span>
-            <span className="text-[#171717] font-medium">{roleLabel}</span>
-          </div>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#171717]">
-            Welcome, {user?.name}
+          <h1 className="text-xl font-semibold tracking-tight text-[#171717]">
+            Dashboard
           </h1>
+          <p className="mt-0.5 text-xs text-[#737373]">
+            {roleLabel} · {user?.name}
+          </p>
         </div>
 
-        <div className="flex items-center gap-2.5 px-3 py-1.5 rounded border border-[#E5E5E5] bg-[#FAFAFA] text-xs">
-          <ShieldCheck className="w-3.5 h-3.5 text-[#16A34A]" />
-          <StatusBadge
-            status={
-              user?.role === 'hr' && user?.hrApprovalStatus === 'pending'
-                ? 'pending'
-                : 'verified'
-            }
-            label={
-              user?.role === 'hr' && user?.hrApprovalStatus === 'pending'
-                ? 'HR Pending Approval'
-                : 'Active'
-            }
-          />
-        </div>
+        {user?.role === 'hr' && user?.hrApprovalStatus === 'pending' && (
+          <StatusBadge status="pending" label="HR Pending Approval" />
+        )}
       </div>
 
       {error && (

@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { AlertCircle, CheckCircle2, Lock, ShieldCheck } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ShieldCheck } from 'lucide-react';
 import StatusBadge from '../../components/StatusBadge';
 import { extractErrorMessage } from '../../services/api';
 import { getMyOffers } from '../../services/offerService';
@@ -176,19 +176,13 @@ export default function PrivacyConsentPage() {
 
   return (
     <div className="space-y-8">
-      <div className="pb-4 border-b border-[#E5E5E5] flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[#171717]">
-            Privacy &amp; Consent Controls
-          </h1>
-          <p className="mt-1 text-xs text-[#737373]">
-            Configure per-offer field visibility and approve, deny, or immediately revoke HR access requests.
-          </p>
-        </div>
-        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#E5E5E5] bg-[#FAFAFA] text-[11px] font-mono text-[#737373]">
-          <Lock className="w-3.5 h-3.5 text-[#F97316]" />
-          <span>Backend Field-Level Masking Active</span>
-        </div>
+      <div className="pb-4 border-b border-[#E5E5E5]">
+        <h1 className="text-xl font-semibold tracking-tight text-[#171717]">
+          Privacy &amp; Consent
+        </h1>
+        <p className="mt-1 text-xs text-[#737373]">
+          Configure per-offer field visibility and manage HR access requests.
+        </p>
       </div>
 
       {message && (
