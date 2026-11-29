@@ -3,6 +3,7 @@ const { env } = require('../config/env');
 
 const isTest = env.NODE_ENV === 'test';
 
+/** General API rate limiter (300 requests / 15 min in non-test environments). */
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: isTest ? 1000 : 300,
@@ -14,6 +15,7 @@ const apiLimiter = rateLimit({
   },
 });
 
+/** Stricter authentication endpoint rate limiter (30 requests / 15 min). */
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: isTest ? 1000 : 30,

@@ -6,6 +6,15 @@ const asyncHandler = require('../utils/asyncHandler');
 
 const COOKIE_NAME = 'offertrust_token';
 
+/**
+ * Verifies the `offertrust_token` httpOnly JWT cookie and attaches the active
+ * User document to `req.user`.
+ *
+ * @param {import('express').Request} req
+ * @param {import('express').Response} _res
+ * @param {import('express').NextFunction} next
+ * @throws {AppError} 401 when token is missing, invalid, expired, or user is inactive.
+ */
 const authenticate = asyncHandler(async (req, _res, next) => {
   const token = req.cookies?.[COOKIE_NAME];
   if (!token) {
