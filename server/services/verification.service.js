@@ -39,6 +39,7 @@ function evaluateFraudSignals({
   claimedOfficialOffer,
   matchedCompany,
   claimedOfferId,
+  fileHash = '',
 }) {
   const signals = [];
   let score = 20; // Neutral baseline for unverified third-party upload
@@ -62,6 +63,20 @@ function evaluateFraudSignals({
       severity: 'pass',
       points: -20,
       detail: `Exact SHA-256 match with official OfferTrust record ${exactHashOffer.offerId} (${exactHashOffer.companyName}).`,
+    });
+  } else if (
+    claimedOfficialOffer &&
+    claimedOfficialOffer.document?.sha256Hash &&
+    fileHash &&
+    claimedOfficialOffer.document.sha256Hash !== fileHash
+  ) {
+    score += 40;
+    signals.push({
+      code: 'HASH_MISMATCH',
+      label: 'Document Hash Tampering',
+      severity: 'critical',
+      points: 40,
+      detail: `File SHA-256 does not match official registered hash for Offer ${claimedOfficialOffer.offerId}. Document may be altered or counterfeit.`,
     });
   } else {
     signals.push({
@@ -311,7 +326,14 @@ function evaluateFraudSignals({
   let recommendedAction =
     'Confirm authenticity directly with the employer via an official corporate domain or Offer ID.';
 
-  if (trustedOfferRecordMatch && clampedScore < 30) {
+  // If a claimed official offer exists, but the document's SHA-256 hash does NOT match the official document hash,
+  // the document has been modified/tampered or is a counterfeit: MUST NOT be Verified.
+  const officialHashMismatch =
+    Boolean(claimedOfficialOffer) &&
+    Boolean(claimedOfficialOffer.document?.sha256Hash) &&
+    claimedOfficialOffer.document.sha256Hash !== fileHash;
+
+  if (trustedOfferRecordMatch && clampedScore < 30 && !officialHashMismatch) {
     verificationStatus = 'Verified';
     recommendedAction = exactHashOffer
       ? 'Cryptographic SHA-256 hash matches an official OfferTrust-issued offer. Keep monitoring offer status.'
@@ -505,6 +527,7 @@ async function uploadAndVerifyOffer(user, file, options = {}) {
     claimedOfficialOffer,
     matchedCompany,
     claimedOfferId,
+    fileHash,
   });
 
   const ctc = extracted.ctc ?? 0;
