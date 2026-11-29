@@ -5,10 +5,14 @@ const { authenticate } = require('../middleware/auth');
 const { authorize } = require('../middleware/roles');
 const { requireVerifiedHrCompany } = require('../middleware/company');
 const { validateBody } = require('../middleware/validate');
-const { offerDocUpload } = require('../config/upload');
+const { offerDocUpload, verifyFileMagicBytes } = require('../config/upload');
 const { OFFER_STATUSES } = require('../models/Offer');
 
 const router = express.Router();
+
+const uploadVerifyBodySchema = z.object({
+  claimedOfferId: z.string().trim().max(60).optional().default(''),
+});
 
 const statusUpdateSchema = z.object({
   status: z.enum(OFFER_STATUSES),
@@ -59,6 +63,8 @@ router.post(
   authenticate,
   authorize('candidate', 'hr'),
   offerDocUpload.single('document'),
+  verifyFileMagicBytes,
+  validateBody(uploadVerifyBodySchema),
   offerController.uploadAndVerify
 );
 

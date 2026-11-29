@@ -24,6 +24,9 @@ function validateRequiredEnv() {
       `Missing required environment variable(s): ${missing.join(', ')}. Check server/.env`
     );
   }
+  if (env.JWT_SECRET && env.JWT_SECRET.length < 32 && env.NODE_ENV === 'production') {
+    throw new Error('JWT_SECRET must be at least 32 characters in production');
+  }
 }
 
 module.exports = { env, validateRequiredEnv };

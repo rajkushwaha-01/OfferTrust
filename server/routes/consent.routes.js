@@ -3,7 +3,7 @@ const { z } = require('zod');
 const consentController = require('../controllers/consent.controller');
 const { authenticate } = require('../middleware/auth');
 const { authorize } = require('../middleware/roles');
-const { validateBody } = require('../middleware/validate');
+const { validateBody, validateObjectIdParam } = require('../middleware/validate');
 const { SHAREABLE_OFFER_FIELDS } = require('../services/consent.service');
 
 const router = express.Router();
@@ -51,6 +51,7 @@ router.patch(
   '/requests/:requestId/decide',
   authenticate,
   authorize('candidate'),
+  validateObjectIdParam('requestId'),
   validateBody(decideSchema),
   consentController.decideRequest
 );
@@ -59,6 +60,7 @@ router.patch(
   '/requests/:requestId/revoke',
   authenticate,
   authorize('candidate'),
+  validateObjectIdParam('requestId'),
   consentController.revokeRequest
 );
 
@@ -89,6 +91,7 @@ router.get(
   '/hr/requests/:requestId/data',
   authenticate,
   authorize('hr'),
+  validateObjectIdParam('requestId'),
   consentController.getHrConsentedData
 );
 

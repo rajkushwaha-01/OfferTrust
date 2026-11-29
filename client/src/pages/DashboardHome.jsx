@@ -118,14 +118,14 @@ export default function DashboardHome() {
       </div>
 
       {error && (
-        <div className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded flex items-center gap-2 text-xs text-[#DC2626]">
+        <div role="alert" aria-live="polite" className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded flex items-center gap-2 text-xs text-[#DC2626]">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {loading ? (
-        <div className="py-16 text-center text-xs font-mono text-[#737373]">
+        <div role="status" aria-live="polite" className="py-16 text-center text-xs font-mono text-[#737373]">
           Loading real-time analytics...
         </div>
       ) : (

@@ -37,9 +37,11 @@ export default function StatusBadge({ status = 'pending', label }) {
 
   return (
     <span
+      role="status"
+      aria-label={`Status: ${label || style.label}`}
       className={`inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-medium rounded border ${style.classes}`}
     >
-      <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} />
+      <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} aria-hidden="true" />
       <span>{label || style.label}</span>
     </span>
   );

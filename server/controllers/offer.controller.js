@@ -19,6 +19,8 @@ const getCompanyOffers = asyncHandler(async (req, res) => {
   const result = await offerService.listCompanyOffers(req.user, {
     status: req.query.status || 'all',
     search: req.query.search || '',
+    page: parseInt(req.query.page, 10) || 1,
+    limit: Math.min(parseInt(req.query.limit, 10) || 50, 100),
   });
   res.status(200).json({
     success: true,

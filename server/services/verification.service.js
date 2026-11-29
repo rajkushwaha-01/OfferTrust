@@ -156,14 +156,13 @@ function evaluateFraudSignals({
   // 5. Offer ID cross-check
   if (claimedOfferId) {
     if (claimedOfficialOffer) {
+      const claimedCompany = (claimedOfficialOffer.companyName || '').toLowerCase();
+      const extractedCompany = (extracted.companyName || '').toLowerCase();
       const sameCompany =
         !extracted.companyName ||
-        claimedOfficialOffer.companyName
-          .toLowerCase()
-          .includes(extracted.companyName.toLowerCase()) ||
-        extracted.companyName
-          .toLowerCase()
-          .includes(claimedOfficialOffer.companyName.toLowerCase());
+        !claimedOfficialOffer.companyName ||
+        (claimedCompany && claimedCompany.includes(extractedCompany)) ||
+        (extractedCompany && extractedCompany.includes(claimedCompany));
 
       if (!sameCompany) {
         score += 30;

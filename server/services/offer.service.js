@@ -153,7 +153,7 @@ async function issueOfficialOffer(hrUser, company, payload) {
   return { offer: offer.toJSON(), duplicateWarnings };
 }
 
-async function listCompanyOffers(user, { status = 'all', search = '' }) {
+async function listCompanyOffers(user, { status = 'all', search = '', page = 1, limit = 50 } = {}) {
   if (!user.companyId) {
     return {
       offers: [],
@@ -183,12 +183,13 @@ async function listCompanyOffers(user, { status = 'all', search = '' }) {
     ];
   }
 
-  const [offers, statusGroups] = await Promise.all([
-    Offer.find(queryFilter).sort({ createdAt: -1 }),
+  const [offers, statusGroups, total] = await Promise.all([
+    Offer.find(queryFilter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
     Offer.aggregate([
       { $match: baseFilter },
       { $group: { _id: '$status', count: { $sum: 1 } } },
     ]),
+    Offer.countDocuments(queryFilter),
   ]);
 
   const counts = {
@@ -210,6 +211,9 @@ async function listCompanyOffers(user, { status = 'all', search = '' }) {
   return {
     offers: offers.map((o) => o.toJSON()),
     counts,
+    total,
+    page,
+    limit,
   };
 }
 

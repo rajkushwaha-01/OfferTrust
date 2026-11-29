@@ -34,6 +34,51 @@ const MIME_TO_EXT = {
   'image/jpg': '.jpg',
 };
 
+// Magic-byte signatures for supported file types
+const MAGIC_SIGNATURES = {
+  'application/pdf': { bytes: [0x25, 0x50, 0x44, 0x46], length: 4 },
+  'image/png': { bytes: [0x89, 0x50, 0x4e, 0x47], length: 4 },
+  'image/jpeg': { bytes: [0xff, 0xd8, 0xff], length: 3 },
+  'image/jpg': { bytes: [0xff, 0xd8, 0xff], length: 3 },
+};
+
+/**
+ * Post-upload middleware that verifies the magic bytes of the uploaded file
+ * match the claimed mimetype. Deletes the file and rejects with 400 on mismatch.
+ */
+function verifyFileMagicBytes(req, _res, next) {
+  if (!req.file) return next();
+
+  const { path: filePath, mimetype } = req.file;
+  const sig = MAGIC_SIGNATURES[mimetype];
+  if (!sig) {
+    fs.unlink(filePath, () => {});
+    return next(new AppError('Unsupported file type', 400));
+  }
+
+  let fd;
+  try {
+    fd = fs.openSync(filePath, 'r');
+    const buf = Buffer.alloc(sig.length);
+    fs.readSync(fd, buf, 0, sig.length, 0);
+    fs.closeSync(fd);
+
+    const matches = sig.bytes.every((byte, i) => buf[i] === byte);
+    if (!matches) {
+      fs.unlink(filePath, () => {});
+      return next(new AppError('File content does not match its declared type', 400));
+    }
+  } catch (err) {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch (_) {}
+    }
+    fs.unlink(filePath, () => {});
+    return next(new AppError('Could not read uploaded file', 400));
+  }
+
+  return next();
+}
+
 function createDiskUpload(destinationDir, maxBytes = 10 * 1024 * 1024) {
   const storage = multer.diskStorage({
     destination(_req, _file, cb) {
@@ -70,4 +115,5 @@ module.exports = {
   companyDocUpload,
   offerDocUpload,
   evidenceDocUpload,
+  verifyFileMagicBytes,
 };

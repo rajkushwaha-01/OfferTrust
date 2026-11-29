@@ -1,0 +1,24 @@
+{
+  "name": "offertrust",
+  "version": "1.0.0",
+  "description": "OfferTrust: Transparent and Verified Recruitment Offer Portal",
+  "private": true,
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "test": "npm --prefix server run test:unit",
+    "test:full": "npm --prefix server run test",
+    "lint": "npm --prefix server run lint && npm --prefix client run lint"
+  },
+  "keywords": [
+    "recruitment",
+    "verification",
+    "anti-fraud",
+    "mern",
+    "gemini"
+  ],
+  "author": "OfferTrust Team",
+  "license": "ISC"
+}

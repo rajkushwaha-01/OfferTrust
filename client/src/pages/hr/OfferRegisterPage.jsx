@@ -159,13 +159,13 @@ export default function OfferRegisterPage() {
       </div>
 
       {statusMsg && (
-        <div className="p-3 bg-[#F0FDF4] border border-[#BBF7D0] rounded text-xs text-[#16A34A]">
+        <div role="status" aria-live="polite" className="p-3 bg-[#F0FDF4] border border-[#BBF7D0] rounded text-xs text-[#16A34A]">
           {statusMsg}
         </div>
       )}
 
       {error && (
-        <div className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded text-xs text-[#DC2626]">
+        <div role="alert" aria-live="polite" className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded text-xs text-[#DC2626]">
           {error}
         </div>
       )}
@@ -176,13 +176,13 @@ export default function OfferRegisterPage() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-[#E5E5E5] bg-[#FAFAFA] text-[11px] font-medium uppercase tracking-wider text-[#737373]">
-                <th className="py-2.5 px-4">Offer ID</th>
-                <th className="py-2.5 px-4">Candidate</th>
-                <th className="py-2.5 px-4">Role &amp; Location</th>
-                <th className="py-2.5 px-4">Compensation</th>
-                <th className="py-2.5 px-4">SHA-256</th>
-                <th className="py-2.5 px-4">Status</th>
-                <th className="py-2.5 px-4 text-right">Actions</th>
+                <th scope="col" className="py-2.5 px-4">Offer ID</th>
+                <th scope="col" className="py-2.5 px-4">Candidate</th>
+                <th scope="col" className="py-2.5 px-4">Role &amp; Location</th>
+                <th scope="col" className="py-2.5 px-4">Compensation</th>
+                <th scope="col" className="py-2.5 px-4">SHA-256</th>
+                <th scope="col" className="py-2.5 px-4">Status</th>
+                <th scope="col" className="py-2.5 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E5E5] text-xs">

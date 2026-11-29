@@ -166,13 +166,13 @@ export default function MyOffersPage() {
       </div>
 
       {statusMessage && (
-        <div className="p-3 bg-[#F0FDF4] border border-[#BBF7D0] rounded text-xs text-[#16A34A]">
+        <div role="status" aria-live="polite" className="p-3 bg-[#F0FDF4] border border-[#BBF7D0] rounded text-xs text-[#16A34A]">
           {statusMessage}
         </div>
       )}
 
       {error && (
-        <div className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded text-xs text-[#DC2626]">
+        <div role="alert" aria-live="polite" className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded text-xs text-[#DC2626]">
           {error}
         </div>
       )}
@@ -183,14 +183,14 @@ export default function MyOffersPage() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-[#E5E5E5] bg-[#FAFAFA] text-[11px] font-medium uppercase tracking-wider text-[#737373]">
-                <th className="py-2.5 px-4 w-10">Cmp</th>
-                <th className="py-2.5 px-4">Offer ID</th>
-                <th className="py-2.5 px-4">Company &amp; Role</th>
-                <th className="py-2.5 px-4">Source</th>
-                <th className="py-2.5 px-4">CTC</th>
-                <th className="py-2.5 px-4">Verification</th>
-                <th className="py-2.5 px-4">Offer Status</th>
-                <th className="py-2.5 px-4 text-right">Actions</th>
+                <th scope="col" className="py-2.5 px-4 w-10">Cmp</th>
+                <th scope="col" className="py-2.5 px-4">Offer ID</th>
+                <th scope="col" className="py-2.5 px-4">Company &amp; Role</th>
+                <th scope="col" className="py-2.5 px-4">Source</th>
+                <th scope="col" className="py-2.5 px-4">CTC</th>
+                <th scope="col" className="py-2.5 px-4">Verification</th>
+                <th scope="col" className="py-2.5 px-4">Offer Status</th>
+                <th scope="col" className="py-2.5 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E5E5] text-xs">

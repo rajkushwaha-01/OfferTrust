@@ -68,6 +68,10 @@ const auditLogSchema = new mongoose.Schema(
   }
 );
 
+// Compound indexes for common query patterns
+auditLogSchema.index({ companyId: 1, action: 1 });
+auditLogSchema.index({ actorId: 1, timestamp: -1 });
+
 const AuditLog = mongoose.model('AuditLog', auditLogSchema);
 
 module.exports = { AuditLog };

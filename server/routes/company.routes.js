@@ -4,8 +4,8 @@ const companyController = require('../controllers/company.controller');
 const { authenticate } = require('../middleware/auth');
 const { authorize } = require('../middleware/roles');
 const { requireVerifiedHrCompany } = require('../middleware/company');
-const { validateBody } = require('../middleware/validate');
-const { companyDocUpload } = require('../config/upload');
+const { validateBody, validateObjectIdParam } = require('../middleware/validate');
+const { companyDocUpload, verifyFileMagicBytes } = require('../config/upload');
 
 const router = express.Router();
 
@@ -51,6 +51,7 @@ router.post(
   authenticate,
   authorize('company_admin'),
   companyDocUpload.single('verificationDocument'),
+  verifyFileMagicBytes,
   validateBody(companyProfileSchema),
   companyController.registerOrUpdateCompany
 );
@@ -118,6 +119,7 @@ router.patch(
   '/hr/:userId/review',
   authenticate,
   authorize('company_admin'),
+  validateObjectIdParam('userId'),
   validateBody(reviewHrSchema),
   companyController.reviewHrMember
 );
@@ -134,6 +136,7 @@ router.patch(
   '/:companyId/review',
   authenticate,
   authorize('platform_admin'),
+  validateObjectIdParam('companyId'),
   validateBody(reviewCompanySchema),
   companyController.reviewCompany
 );
@@ -143,6 +146,7 @@ router.get(
   '/:companyId/document',
   authenticate,
   authorize('platform_admin', 'company_admin', 'hr'),
+  validateObjectIdParam('companyId'),
   companyController.downloadCompanyDocument
 );
 

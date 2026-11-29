@@ -3,8 +3,8 @@ const { z } = require('zod');
 const governanceController = require('../controllers/governance.controller');
 const { authenticate } = require('../middleware/auth');
 const { authorize } = require('../middleware/roles');
-const { validateBody } = require('../middleware/validate');
-const { evidenceDocUpload } = require('../config/upload');
+const { validateBody, validateObjectIdParam } = require('../middleware/validate');
+const { evidenceDocUpload, verifyFileMagicBytes } = require('../config/upload');
 
 const router = express.Router();
 
@@ -66,6 +66,7 @@ router.post(
   authenticate,
   authorize('candidate', 'hr'),
   evidenceDocUpload.single('evidence'),
+  verifyFileMagicBytes,
   validateBody(fraudReportSchema),
   governanceController.submitFraudReport
 );
@@ -81,6 +82,7 @@ router.get(
   '/fraud-reports/:reportId/evidence',
   authenticate,
   authorize('candidate', 'hr', 'platform_admin'),
+  validateObjectIdParam('reportId'),
   governanceController.downloadReportEvidence
 );
 
@@ -96,6 +98,7 @@ router.patch(
   '/fraud-reports/:reportId/decision',
   authenticate,
   authorize('platform_admin'),
+  validateObjectIdParam('reportId'),
   validateBody(fraudDecisionSchema),
   governanceController.decideFraudReport
 );
@@ -120,6 +123,7 @@ router.patch(
   '/blacklist/:entryId/revoke',
   authenticate,
   authorize('platform_admin'),
+  validateObjectIdParam('entryId'),
   validateBody(revokeBlacklistSchema),
   governanceController.revokeBlacklist
 );
@@ -130,6 +134,7 @@ router.post(
   authenticate,
   authorize('candidate', 'hr', 'company_admin'),
   evidenceDocUpload.single('evidence'),
+  verifyFileMagicBytes,
   validateBody(appealSchema),
   governanceController.submitAppeal
 );
@@ -145,6 +150,7 @@ router.get(
   '/appeals/:appealId/evidence',
   authenticate,
   authorize('candidate', 'hr', 'company_admin', 'platform_admin'),
+  validateObjectIdParam('appealId'),
   governanceController.downloadAppealEvidence
 );
 
@@ -159,6 +165,7 @@ router.patch(
   '/appeals/:appealId/decision',
   authenticate,
   authorize('platform_admin'),
+  validateObjectIdParam('appealId'),
   validateBody(appealDecisionSchema),
   governanceController.decideAppeal
 );

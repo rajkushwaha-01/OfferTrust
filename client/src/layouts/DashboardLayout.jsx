@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import BrandMark from '../components/BrandMark';
 import { useAuth } from '../context/AuthContext';
-import { getNotifications } from '../services/notificationService';
+import { getUnreadCount } from '../services/notificationService';
 import { getHomePathForRole, ROLE_LABELS, ROLE_NAV_ITEMS } from '../utils/roles';
 
 const ICON_MAP = {
@@ -46,8 +46,8 @@ export default function DashboardLayout() {
     let active = true;
     const fetchUnread = async () => {
       try {
-        const res = await getNotifications();
-        if (active) setUnreadCount(res.unreadCount || 0);
+        const count = await getUnreadCount();
+        if (active) setUnreadCount(count || 0);
       } catch (_err) {
         // Ignore transient polling failures
       }
@@ -122,6 +122,7 @@ export default function DashboardLayout() {
           type="button"
           onClick={handleLogout}
           title="Sign Out"
+          aria-label="Sign Out"
           className="text-[#737373] hover:text-[#171717] p-1.5 rounded hover:bg-[#F0F0F0] transition-colors shrink-0"
         >
           <LogOut className="w-4 h-4" />
@@ -132,6 +133,12 @@ export default function DashboardLayout() {
 
   return (
     <div className="min-h-screen bg-white text-[#171717]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-2 focus:bg-white focus:text-[#171717] focus:border focus:border-[#E5E5E5] focus:rounded text-xs focus:outline-none focus:ring-2 focus:ring-[#F97316]"
+      >
+        Skip to main content
+      </a>
       {/* Desktop Sidebar */}
       <aside className="hidden md:block fixed left-0 top-0 h-screen w-60 border-r border-[#E5E5E5] bg-[#FAFAFA] z-40">
         {sidebarContent}
@@ -167,6 +174,7 @@ export default function DashboardLayout() {
               onClick={() => setMobileOpen(true)}
               className="md:hidden p-1.5 rounded border border-[#E5E5E5] text-[#171717] hover:bg-[#FAFAFA]"
               aria-label="Open navigation"
+              aria-expanded={mobileOpen}
             >
               <Menu className="w-4 h-4" />
             </button>
@@ -181,11 +189,13 @@ export default function DashboardLayout() {
             <Link
               to="/dashboard/notifications"
               title="Notifications"
+              aria-label="Notifications"
               className="relative p-1.5 text-[#737373] hover:text-[#171717] rounded hover:bg-[#FAFAFA] transition-colors"
             >
               <Bell className="w-4 h-4" />
               {unreadCount > 0 && (
                 <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 bg-[#F97316] text-white text-[10px] font-mono rounded-full flex items-center justify-center">
+                  <span className="sr-only">{unreadCount} unread notifications</span>
                   {unreadCount > 9 ? '9+' : unreadCount}
                 </span>
               )}
@@ -193,7 +203,7 @@ export default function DashboardLayout() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-8 max-w-6xl w-full">
+        <main id="main-content" className="flex-1 p-4 sm:p-8 max-w-6xl w-full">
           <Outlet />
         </main>
       </div>

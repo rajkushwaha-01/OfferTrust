@@ -76,15 +76,18 @@ async function appendAuditLog({
 }
 
 async function verifyAuditChainIntegrity() {
-  const logs = await AuditLog.find().sort({ sequence: 1 }).lean();
+  const cursor = AuditLog.find().sort({ sequence: 1 }).lean().cursor();
   let expectedPrev = GENESIS_HASH;
+  let totalRecords = 0;
+  let brokenAtSequence = null;
+  let brokenReason = '';
 
-  for (let i = 0; i < logs.length; i += 1) {
-    const log = logs[i];
-    if (log.sequence !== i + 1 || log.previousHash !== expectedPrev) {
+  for await (const log of cursor) {
+    totalRecords += 1;
+    if (log.sequence !== totalRecords || log.previousHash !== expectedPrev) {
       return {
         valid: false,
-        totalRecords: logs.length,
+        totalRecords,
         brokenAtSequence: log.sequence,
         reason: 'Sequence gap or previousHash mismatch detected',
       };
@@ -106,7 +109,7 @@ async function verifyAuditChainIntegrity() {
     if (recomputed !== log.currentHash) {
       return {
         valid: false,
-        totalRecords: logs.length,
+        totalRecords,
         brokenAtSequence: log.sequence,
         reason: 'Record payload hash mismatch (tampering detected)',
       };
@@ -117,9 +120,9 @@ async function verifyAuditChainIntegrity() {
 
   return {
     valid: true,
-    totalRecords: logs.length,
+    totalRecords,
     brokenAtSequence: null,
-    reason: logs.length === 0 ? 'Audit log is empty' : 'All hash chain links verified',
+    reason: totalRecords === 0 ? 'Audit log is empty' : 'All hash chain links verified',
   };
 }
 

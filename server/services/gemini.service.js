@@ -1,4 +1,5 @@
 const fs = require('fs');
+const crypto = require('crypto');
 const { z } = require('zod');
 const { GoogleGenAI } = require('@google/genai');
 const { env } = require('../config/env');
@@ -6,6 +7,10 @@ const {
   OFFER_SYSTEM_INSTRUCTION,
   buildExtractionPrompt,
 } = require('../prompts/offerExtraction.prompt');
+
+// In-memory cache keyed by SHA-256 of the file buffer
+const geminiCache = new Map(); // key: sha256 hex, value: { data, model, status }
+const CACHE_MAX_SIZE = 500;
 
 const nullableNumber = z.preprocess((val) => {
   if (val === null || val === undefined || val === '') return null;
@@ -63,28 +68,35 @@ function getGeminiClient(clientOverride) {
 }
 
 async function callModelOnce(client, modelName, base64Data, mimeType, retryHint = '') {
-  const response = await client.models.generateContent({
-    model: modelName,
-    contents: [
-      {
-        role: 'user',
-        parts: [
-          { text: buildExtractionPrompt({ retryHint }) },
-          {
-            inlineData: {
-              mimeType,
-              data: base64Data,
+  const timeoutPromise = new Promise((_, reject) =>
+    setTimeout(() => reject(new Error('Gemini request timed out after 30s')), 30000)
+  );
+
+  const response = await Promise.race([
+    client.models.generateContent({
+      model: modelName,
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            { text: buildExtractionPrompt({ retryHint }) },
+            {
+              inlineData: {
+                mimeType,
+                data: base64Data,
+              },
             },
-          },
-        ],
+          ],
+        },
+      ],
+      config: {
+        systemInstruction: OFFER_SYSTEM_INSTRUCTION,
+        responseMimeType: 'application/json',
+        temperature: 0.1,
       },
-    ],
-    config: {
-      systemInstruction: OFFER_SYSTEM_INSTRUCTION,
-      responseMimeType: 'application/json',
-      temperature: 0.1,
-    },
-  });
+    }),
+    timeoutPromise,
+  ]);
 
   const text =
     typeof response?.text === 'string'
@@ -112,9 +124,18 @@ async function extractOfferFromDocument(filePath, mimeType, clientOverride = nul
   }
 
   let base64Data;
+  let fileHash;
   try {
     const fileBuf = await fs.promises.readFile(filePath);
+    // Never log base64Data or rawText — document content must stay private
     base64Data = fileBuf.toString('base64');
+
+    // Hash-based cache: skip Gemini call for identical file content
+    fileHash = crypto.createHash('sha256').update(fileBuf).digest('hex');
+    if (geminiCache.has(fileHash)) {
+      const cached = geminiCache.get(fileHash);
+      return { ok: true, status: 'cache_hit', model: cached.model, data: cached.data, error: '' };
+    }
   } catch (err) {
     return {
       ok: false,
@@ -140,6 +161,13 @@ async function extractOfferFromDocument(filePath, mimeType, clientOverride = nul
       const parsedJson = JSON.parse(cleanJsonResponse(rawText));
       const validated = geminiExtractionSchema.safeParse(parsedJson);
       if (validated.success) {
+        // Populate cache before returning
+        if (fileHash) {
+          if (geminiCache.size >= CACHE_MAX_SIZE) {
+            geminiCache.delete(geminiCache.keys().next().value);
+          }
+          geminiCache.set(fileHash, { data: validated.data, model: modelName });
+        }
         return {
           ok: true,
           status: attempt === 2 ? 'retried_success' : 'success',

@@ -1,28 +1,30 @@
+import { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import ProtectedRoute from './routes/ProtectedRoute';
 import RoleRoute from './routes/RoleRoute';
 import DashboardLayout from './layouts/DashboardLayout';
-import LandingPage from './pages/auth/LandingPage';
-import LoginPage from './pages/auth/LoginPage';
-import RegisterPage from './pages/auth/RegisterPage';
-import DashboardHome from './pages/DashboardHome';
-import SettingsPage from './pages/SettingsPage';
-import PublicVerifyPage from './pages/public/PublicVerifyPage';
-import CompanyTeamPage from './pages/companyAdmin/CompanyTeamPage';
-import HrOnboardingPage from './pages/hr/HrOnboardingPage';
-import IssueOfferPage from './pages/hr/IssueOfferPage';
-import OfferRegisterPage from './pages/hr/OfferRegisterPage';
-import CompanyQueuePage from './pages/platformAdmin/CompanyQueuePage';
-import UploadVerifyPage from './pages/candidate/UploadVerifyPage';
-import MyOffersPage from './pages/candidate/MyOffersPage';
-import PrivacyConsentPage from './pages/candidate/PrivacyConsentPage';
-import CandidateAccessPage from './pages/hr/CandidateAccessPage';
-import NotificationsPage from './pages/NotificationsPage';
-import AuditTrailPage from './pages/AuditTrailPage';
-import ReportAndAppealsPage from './pages/ReportAndAppealsPage';
-import GovernanceQueuePage from './pages/platformAdmin/GovernanceQueuePage';
 import { getHomePathForRole } from './utils/roles';
+
+const LandingPage = lazy(() => import('./pages/auth/LandingPage'));
+const LoginPage = lazy(() => import('./pages/auth/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/auth/RegisterPage'));
+const PublicVerifyPage = lazy(() => import('./pages/public/PublicVerifyPage'));
+const DashboardHome = lazy(() => import('./pages/DashboardHome'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const CompanyTeamPage = lazy(() => import('./pages/companyAdmin/CompanyTeamPage'));
+const HrOnboardingPage = lazy(() => import('./pages/hr/HrOnboardingPage'));
+const IssueOfferPage = lazy(() => import('./pages/hr/IssueOfferPage'));
+const OfferRegisterPage = lazy(() => import('./pages/hr/OfferRegisterPage'));
+const CompanyQueuePage = lazy(() => import('./pages/platformAdmin/CompanyQueuePage'));
+const UploadVerifyPage = lazy(() => import('./pages/candidate/UploadVerifyPage'));
+const MyOffersPage = lazy(() => import('./pages/candidate/MyOffersPage'));
+const PrivacyConsentPage = lazy(() => import('./pages/candidate/PrivacyConsentPage'));
+const CandidateAccessPage = lazy(() => import('./pages/hr/CandidateAccessPage'));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
+const AuditTrailPage = lazy(() => import('./pages/AuditTrailPage'));
+const ReportAndAppealsPage = lazy(() => import('./pages/ReportAndAppealsPage'));
+const GovernanceQueuePage = lazy(() => import('./pages/platformAdmin/GovernanceQueuePage'));
 
 function DashboardIndexRedirect() {
   const { user } = useAuth();
@@ -42,7 +44,14 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <Routes>
+        <Suspense
+          fallback={
+            <div className="min-h-screen flex items-center justify-center bg-white text-xs font-mono text-[#737373]">
+              Loading...
+            </div>
+          }
+        >
+          <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/verify" element={<PublicVerifyPage />} />
           <Route path="/verify/:offerId" element={<PublicVerifyPage />} />
@@ -239,7 +248,8 @@ export default function App() {
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-      </AuthProvider>
-    </BrowserRouter>
-  );
+      </Suspense>
+    </AuthProvider>
+  </BrowserRouter>
+);
 }

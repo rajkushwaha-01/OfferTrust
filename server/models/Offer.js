@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 
-const OFFER_STATUSES = ['Offered', 'Accepted', 'Declined', 'Withdrawn', 'Joined'];
+const OFFER_STATUSES = ['Offered', 'Accepted', 'Declined', 'Withdrawn', 'Joined', 'Expired'];
 const VERIFICATION_STATUSES = [
   'Verified',
   'Pending Verification',
@@ -141,7 +141,7 @@ const offerSchema = new mongoose.Schema(
       storedName: { type: String, default: '' },
       mimeType: { type: String, default: 'application/pdf' },
       size: { type: Number, default: 0 },
-      sha256Hash: { type: String, default: '', index: true },
+      sha256Hash: { type: String, default: '' },
       generatedAt: { type: Date, default: null },
     },
     qrPayloadUrl: {
@@ -173,6 +173,13 @@ const offerSchema = new mongoose.Schema(
     },
   }
 );
+
+// Compound index for company offer lists (company + source + status)
+offerSchema.index({ companyId: 1, source: 1, status: 1 });
+// Compound index for candidate offer lookup
+offerSchema.index({ candidateEmail: 1, source: 1 });
+// Compound index for hash duplicate detection
+offerSchema.index({ 'document.sha256Hash': 1 });
 
 const Offer = mongoose.model('Offer', offerSchema);
 
