@@ -19,6 +19,7 @@ import MyOffersPage from './pages/candidate/MyOffersPage';
 import PrivacyConsentPage from './pages/candidate/PrivacyConsentPage';
 import CandidateAccessPage from './pages/hr/CandidateAccessPage';
 import NotificationsPage from './pages/NotificationsPage';
+import AuditTrailPage from './pages/AuditTrailPage';
 import { getHomePathForRole } from './utils/roles';
 
 function DashboardIndexRedirect() {
@@ -175,6 +176,14 @@ export default function App() {
               }
             />
             <Route
+              path="company-admin/audit"
+              element={
+                <RoleRoute allowedRoles={['company_admin']}>
+                  <AuditTrailPage />
+                </RoleRoute>
+              }
+            />
+            <Route
               path="placement"
               element={
                 <RoleRoute allowedRoles={['placement_coordinator']}>
@@ -195,6 +204,14 @@ export default function App() {
               element={
                 <RoleRoute allowedRoles={['platform_admin']}>
                   <CompanyQueuePage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="admin/audit"
+              element={
+                <RoleRoute allowedRoles={['platform_admin']}>
+                  <AuditTrailPage />
                 </RoleRoute>
               }
             />

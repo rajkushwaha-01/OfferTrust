@@ -10,6 +10,7 @@ import {
   Lock,
   LogOut,
   Menu,
+  ScrollText,
   Settings,
   ShieldCheck,
   X,
@@ -27,6 +28,7 @@ const ICON_MAP = {
   FileSearch,
   FileText,
   Lock,
+  ScrollText,
   Settings,
   ShieldCheck,
 };

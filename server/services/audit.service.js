@@ -123,9 +123,60 @@ async function verifyAuditChainIntegrity() {
   };
 }
 
+async function listAuditLogs({
+  user,
+  action = '',
+  entityType = '',
+  search = '',
+  limit = 100,
+}) {
+  const filter = {};
+
+  if (user.role === 'company_admin') {
+    if (user.companyId) {
+      filter.$or = [{ companyId: user.companyId }, { actorId: user._id }];
+    } else {
+      filter.actorId = user._id;
+    }
+  } else if (user.role !== 'platform_admin') {
+    filter.actorId = user._id;
+  }
+
+  if (action && action !== 'all') {
+    filter.action = action;
+  }
+  if (entityType && entityType !== 'all') {
+    filter.entityType = entityType;
+  }
+  if (search && search.trim()) {
+    const regex = new RegExp(
+      search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+      'i'
+    );
+    filter.$and = filter.$and || [];
+    filter.$and.push({
+      $or: [{ entityId: regex }, { action: regex }, { currentHash: regex }],
+    });
+  }
+
+  const safeLimit = Math.min(200, Math.max(1, Number(limit) || 100));
+  const logs = await AuditLog.find(filter)
+    .populate('actorId', 'name role')
+    .sort({ sequence: -1 })
+    .limit(safeLimit)
+    .lean();
+
+  return logs.map((l) => ({
+    ...l,
+    actorName: l.actorId?.name || 'System',
+    actorId: l.actorId?._id || l.actorId || null,
+  }));
+}
+
 module.exports = {
   GENESIS_HASH,
   computeAuditHash,
   appendAuditLog,
   verifyAuditChainIntegrity,
+  listAuditLogs,
 };

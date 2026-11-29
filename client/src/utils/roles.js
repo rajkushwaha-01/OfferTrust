@@ -37,6 +37,7 @@ export const ROLE_NAV_ITEMS = {
     { label: 'Overview', to: '/dashboard/company-admin', icon: 'LayoutGrid' },
     { label: 'Company & HR Team', to: '/dashboard/company-admin/team', icon: 'Building2' },
     { label: 'Company Offers', to: '/dashboard/company-admin/offers', icon: 'FileText' },
+    { label: 'Company Audit', to: '/dashboard/company-admin/audit', icon: 'ScrollText' },
     { label: 'Notifications', to: '/dashboard/notifications', icon: 'Bell' },
     { label: 'Profile & Settings', to: '/dashboard/settings', icon: 'Settings' },
   ],
@@ -48,6 +49,7 @@ export const ROLE_NAV_ITEMS = {
   platform_admin: [
     { label: 'Overview', to: '/dashboard/admin', icon: 'LayoutGrid' },
     { label: 'Company Queue', to: '/dashboard/admin/companies', icon: 'ShieldCheck' },
+    { label: 'Global Audit', to: '/dashboard/admin/audit', icon: 'ScrollText' },
     { label: 'Notifications', to: '/dashboard/notifications', icon: 'Bell' },
     { label: 'Profile & Settings', to: '/dashboard/settings', icon: 'Settings' },
   ],

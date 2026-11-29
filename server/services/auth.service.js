@@ -2,6 +2,7 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const { User } = require('../models/User');
 const { env } = require('../config/env');
+const { appendAuditLog } = require('./audit.service');
 const AppError = require('../utils/AppError');
 
 const SALT_ROUNDS = 12;
@@ -76,6 +77,16 @@ async function loginUser({ email, password }) {
 
   user.lastLoginAt = new Date();
   await user.save();
+
+  await appendAuditLog({
+    actorId: user._id,
+    actorRole: user.role,
+    action: 'USER_LOGIN',
+    entityType: 'User',
+    entityId: user._id.toString(),
+    companyId: user.companyId || null,
+    metadata: { role: user.role },
+  });
 
   const token = signAuthToken(user);
   return { user: user.toJSON(), token };

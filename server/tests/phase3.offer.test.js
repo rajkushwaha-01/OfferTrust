@@ -216,7 +216,8 @@ test('Offer issuance validates CTC math, generates QR PDF, SHA-256, notification
   // Verify hash-chained audit log entry & integrity
   const chainCheck = await verifyAuditChainIntegrity();
   assert.equal(chainCheck.valid, true);
-  assert.equal(chainCheck.totalRecords, 1);
+  assert.ok(chainCheck.totalRecords >= 1);
+  assert.ok(await AuditLog.exists({ action: 'OFFER_ISSUED', entityId: offer.offerId }));
 
   // Verify Company Offer Register returns the offer
   const regRes = await adminAgent.get('/api/offers/company').expect(200);
