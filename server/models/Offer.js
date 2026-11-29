@@ -159,6 +159,10 @@ const offerSchema = new mongoose.Schema(
         default: ['ctc', 'fixedSalary', 'variableSalary'],
       },
     },
+    passport: {
+      type: mongoose.Schema.Types.Mixed,
+      select: false,
+    },
   },
   {
     timestamps: true,
@@ -167,6 +171,7 @@ const offerSchema = new mongoose.Schema(
         if (ret.document) {
           delete ret.document.storedName;
         }
+        delete ret.passport;
         delete ret.__v;
         return ret;
       },

@@ -13,6 +13,7 @@ const env = {
   GEMINI_API_KEY: process.env.GEMINI_API_KEY || '',
   GEMINI_MODEL: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
   PUBLIC_APP_URL: process.env.PUBLIC_APP_URL || 'http://localhost:5173',
+  PASSPORT_ENCRYPTION_KEY: process.env.PASSPORT_ENCRYPTION_KEY || '',
 };
 
 function validateRequiredEnv() {

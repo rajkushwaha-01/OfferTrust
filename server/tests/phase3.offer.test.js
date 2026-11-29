@@ -198,6 +198,82 @@ test('Offer issuance validates CTC math, generates QR PDF, SHA-256, notification
   assert.equal(offer.document.storedName, undefined);
   assert.equal(offer.document.sha256Hash.length, 64);
 
+  // Official issuance also persists a signed passport without returning its salts.
+  const publicKeyRes = await request(app)
+    .get(`/api/companies/${offer.companyId}/public-key`)
+    .expect(200);
+  assert.equal(publicKeyRes.body.data.algorithm, 'Ed25519');
+  const keyedCompany = await Company.findById(offer.companyId).select(
+    '+passportPrivateKeyEncrypted'
+  );
+  assert.ok(keyedCompany.passportPublicKey);
+  assert.match(keyedCompany.passportPrivateKeyEncrypted, /^[^.]+\.[^.]+\.[^.]+$/);
+  assert.equal(keyedCompany.toJSON().passportPrivateKeyEncrypted, undefined);
+  const candidatePassports = await candidateAgent.get('/api/passports/mine').expect(200);
+  const candidatePassport = candidatePassports.body.data.passports.find(
+    (item) => item.offerId === offer.offerId
+  );
+  assert.ok(candidatePassport);
+  assert.equal(candidatePassport.claims.length, 14);
+  assert.equal(offer.passport, undefined);
+  assert.equal((await otherCandidateAgent.get('/api/passports/mine').expect(200)).body.data.passports.length, 0);
+  await otherCandidateAgent
+    .post('/api/passports/presentations')
+    .send({ offerId: offer.offerId, claimNames: ['company'] })
+    .expect(403);
+  const createdPresentation = await candidateAgent
+    .post('/api/passports/presentations')
+    .send({ offerId: offer.offerId, claimNames: ['company', 'status_accepted'] })
+    .expect(201);
+  assert.deepEqual(
+    createdPresentation.body.data.presentation.disclosedClaims.map((claim) => claim.name),
+    ['company', 'status_accepted']
+  );
+  assert.ok(createdPresentation.body.data.qrCodeDataUrl.startsWith('data:image/png;base64,'));
+  const presentationId = createdPresentation.body.data.presentation.presentationId;
+  const publicPresentation = await request(app)
+    .get(`/api/passports/presentations/${presentationId}`)
+    .expect(200);
+  assert.equal(publicPresentation.body.data.active, true);
+  const hiddenRole = candidatePassport.claims.find((claim) => claim.name === 'role');
+  assert.equal(
+    JSON.stringify(publicPresentation.body.data.presentation).includes(hiddenRole.salt),
+    false
+  );
+  await request(app)
+    .post(`/api/passports/presentations/${presentationId}/verify`)
+    .send({ valid: true, reason: '' })
+    .expect(200);
+  await candidateAgent
+    .delete(`/api/passports/presentations/${presentationId}`)
+    .expect(200);
+  const revokedPresentation = await request(app)
+    .get(`/api/passports/presentations/${presentationId}`)
+    .expect(200);
+  assert.equal(revokedPresentation.body.data.active, false);
+  assert.equal(revokedPresentation.body.data.reason, 'Presentation revoked');
+
+  const statusPresentation = await candidateAgent
+    .post('/api/passports/presentations')
+    .send({ offerId: offer.offerId, claimNames: ['status', 'status_accepted'] })
+    .expect(201);
+  const statusPresentationId =
+    statusPresentation.body.data.presentation.presentationId;
+  await candidateAgent
+    .patch(`/api/offers/${offer.offerId}/status`)
+    .send({ status: 'Accepted' })
+    .expect(200);
+  const refreshedPassport = await candidateAgent.get('/api/passports/mine').expect(200);
+  const refreshedClaims = refreshedPassport.body.data.passports.find(
+    (item) => item.offerId === offer.offerId
+  ).claims;
+  assert.equal(refreshedClaims.find((claim) => claim.name === 'status').value, 'Accepted');
+  assert.equal(refreshedClaims.find((claim) => claim.name === 'status_accepted').value, true);
+  const outdatedPresentation = await request(app)
+    .get(`/api/passports/presentations/${statusPresentationId}`)
+    .expect(200);
+  assert.equal(outdatedPresentation.body.data.reason, 'Presentation revoked');
+
   // Verify PDF file exists on disk and SHA-256 matches
   const dbOffer = await Offer.findOne({ offerId: offer.offerId });
   const pdfPath = path.join(GENERATED_PDFS_DIR, dbOffer.document.storedName);

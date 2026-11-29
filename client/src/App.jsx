@@ -10,6 +10,7 @@ const LandingPage = lazy(() => import('./pages/auth/LandingPage'));
 const LoginPage = lazy(() => import('./pages/auth/LoginPage'));
 const RegisterPage = lazy(() => import('./pages/auth/RegisterPage'));
 const PublicVerifyPage = lazy(() => import('./pages/public/PublicVerifyPage'));
+const PassportVerifyPage = lazy(() => import('./pages/public/PassportVerifyPage'));
 const DashboardHome = lazy(() => import('./pages/DashboardHome'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const CompanyTeamPage = lazy(() => import('./pages/companyAdmin/CompanyTeamPage'));
@@ -19,6 +20,7 @@ const OfferRegisterPage = lazy(() => import('./pages/hr/OfferRegisterPage'));
 const CompanyQueuePage = lazy(() => import('./pages/platformAdmin/CompanyQueuePage'));
 const UploadVerifyPage = lazy(() => import('./pages/candidate/UploadVerifyPage'));
 const MyOffersPage = lazy(() => import('./pages/candidate/MyOffersPage'));
+const MyPassportPage = lazy(() => import('./pages/candidate/MyPassportPage'));
 const PrivacyConsentPage = lazy(() => import('./pages/candidate/PrivacyConsentPage'));
 const CandidateAccessPage = lazy(() => import('./pages/hr/CandidateAccessPage'));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
@@ -55,6 +57,8 @@ export default function App() {
           <Route path="/" element={<LandingPage />} />
           <Route path="/verify" element={<PublicVerifyPage />} />
           <Route path="/verify/:offerId" element={<PublicVerifyPage />} />
+          <Route path="/passport/verify" element={<PassportVerifyPage />} />
+          <Route path="/passport/verify/:presentationId" element={<PassportVerifyPage />} />
 
           <Route
             path="/login"
@@ -95,6 +99,14 @@ export default function App() {
               element={
                 <RoleRoute allowedRoles={['candidate']}>
                   <MyOffersPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="candidate/passport"
+              element={
+                <RoleRoute allowedRoles={['candidate']}>
+                  <MyPassportPage />
                 </RoleRoute>
               }
             />

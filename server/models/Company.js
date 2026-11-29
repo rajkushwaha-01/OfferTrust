@@ -88,6 +88,15 @@ const companySchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    passportPublicKey: {
+      type: String,
+      default: '',
+    },
+    passportPrivateKeyEncrypted: {
+      type: String,
+      default: '',
+      select: false,
+    },
   },
   {
     timestamps: true,
@@ -96,6 +105,7 @@ const companySchema = new mongoose.Schema(
         if (ret.verificationDocument) {
           delete ret.verificationDocument.storedName;
         }
+        delete ret.passportPrivateKeyEncrypted;
         delete ret.__v;
         return ret;
       },

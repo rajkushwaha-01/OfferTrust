@@ -1,5 +1,6 @@
 const asyncHandler = require('../utils/asyncHandler');
 const companyService = require('../services/company.service');
+const { ensureCompanyKeyPair } = require('../services/passport.service');
 
 const registerOrUpdateCompany = asyncHandler(async (req, res) => {
   const company = await companyService.registerOrUpdateCompany(
@@ -19,6 +20,19 @@ const getMyCompany = asyncHandler(async (req, res) => {
   res.status(200).json({
     success: true,
     data: workspace,
+  });
+});
+
+const getPublicKey = asyncHandler(async (req, res) => {
+  const { company, publicKey } = await ensureCompanyKeyPair(req.params.companyId);
+  res.status(200).json({
+    success: true,
+    data: {
+      companyId: String(company._id),
+      companyName: company.name,
+      algorithm: 'Ed25519',
+      publicKey,
+    },
   });
 });
 
@@ -112,6 +126,7 @@ const reviewHrMember = asyncHandler(async (req, res) => {
 module.exports = {
   registerOrUpdateCompany,
   getMyCompany,
+  getPublicKey,
   listCompaniesForHr,
   listCompaniesAdmin,
   reviewCompany,

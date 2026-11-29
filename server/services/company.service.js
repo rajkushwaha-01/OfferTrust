@@ -6,6 +6,7 @@ const { HrInvite } = require('../models/HrInvite');
 const { User } = require('../models/User');
 const { COMPANY_DOCS_DIR } = require('../config/upload');
 const { sha256File } = require('./hash.service');
+const { ensureCompanyKeyPair } = require('./passport.service');
 const AppError = require('../utils/AppError');
 const {
   normalizeDomain,
@@ -127,7 +128,8 @@ async function registerOrUpdateCompany(adminUser, payload, file) {
     await adminUser.save();
   }
 
-  return company.toJSON();
+  const { company: keyedCompany } = await ensureCompanyKeyPair(company._id);
+  return keyedCompany.toJSON();
 }
 
 async function getMyCompanyWorkspace(user) {

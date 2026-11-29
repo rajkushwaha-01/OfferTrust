@@ -141,6 +141,12 @@ router.patch(
   companyController.reviewCompany
 );
 
+router.get(
+  '/:companyId/public-key',
+  validateObjectIdParam('companyId'),
+  companyController.getPublicKey
+);
+
 // Authorized document download (Platform Admin, owning Company Admin, or approved company HR)
 router.get(
   '/:companyId/document',

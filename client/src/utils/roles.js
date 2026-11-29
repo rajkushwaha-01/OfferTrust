@@ -18,6 +18,7 @@ export const ROLE_NAV_ITEMS = {
   candidate: [
     { label: 'Overview', to: '/dashboard/candidate', icon: 'LayoutGrid' },
     { label: 'My Offers', to: '/dashboard/candidate/offers', icon: 'FileText' },
+    { label: 'My Passport', to: '/dashboard/candidate/passport', icon: 'ShieldCheck' },
     { label: 'Upload & Verify', to: '/dashboard/candidate/verify', icon: 'FileSearch' },
     { label: 'Privacy & Consent', to: '/dashboard/candidate/privacy', icon: 'Lock' },
     { label: 'Fraud & Appeals', to: '/dashboard/governance', icon: 'Flag' },

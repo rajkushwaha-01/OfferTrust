@@ -198,6 +198,14 @@ sequenceDiagram
 4. `verification.service.js` evaluates deterministic fraud signals (payment demands, free HR email domains, company domain alignment, Offer ID registry match, salary math, signatory, urgency/formatting anomalies, prompt injection) into a `0–100` `fraudScore` and `Low` / `Medium` / `High` risk level.
 5. `duplicate.service.js` checks exact hash, reused Offer ID, `(candidate, company, role)`, and fuzzy matches while redacting peer candidate details (`redacted: true`, `reference: null`) if the viewer is unauthorized.
 
+### 4.4 Offer Passport: Selective Disclosure
+
+Every official offer issued by a verified company receives a signed Offer Passport. Its 14 salted SHA-256 commitments cover the company, role, compensation fields, joining date, offer status, five INR CTC thresholds, accepted status, and company verification status. Each verified company has an Ed25519 signing key pair; the private key is AES-256-GCM encrypted in MongoDB using `PASSPORT_ENCRYPTION_KEY` (or a key derived from `JWT_SECRET` when the dedicated secret is not configured).
+
+Candidates open **My Passport**, select claims, preview exactly what will be shared, and create a QR/link presentation. Only selected claim names, values, and salts are included. Presentations expire within ten minutes, can be revoked, and are rate-limited. Changing an offer status creates a fresh signed passport and revokes existing presentations for that offer. Verifiers can scan or paste a presentation at `/passport/verify`; the browser fetches the company's public key and uses Web Crypto to verify both Ed25519 signatures and recompute each disclosed commitment. Verification attempts are recorded in the existing hash-chained audit log.
+
+This is **SD-JWT-style selective disclosure, not a standardized SD-JWT implementation and not zero-knowledge proof**. A disclosed value and its salt are visible to the verifier so the verifier can recompute its commitment. The full commitment list is signed, but undisclosed values and salts are not sent.
+
 ---
 
 ## 5. AI Fraud Analysis Layer
@@ -289,7 +297,8 @@ Copy-Item .env.example server\.env
 # macOS / Linux:
 # cp .env.example server/.env
 
-# Edit server/.env with your real MONGODB_URI, JWT_SECRET, and GEMINI_API_KEY
+# Edit server/.env with your real MONGODB_URI and JWT_SECRET; set GEMINI_API_KEY
+# if using AI extraction. Set a separate PASSPORT_ENCRYPTION_KEY for production.
 
 # 3. Install dependencies
 npm --prefix server install
@@ -337,6 +346,7 @@ All variables are defined in `.env.example` and `server/.env.example` and loaded
 | `GEMINI_API_KEY` | Google Gemini API key for multimodal extraction | `AIza...` | Optional (falls back to `Pending Verification` if omitted) |
 | `GEMINI_MODEL` | Configurable Gemini model ID | `gemini-2.5-flash` | Optional (default `gemini-2.5-flash`) |
 | `PUBLIC_APP_URL` | Base URL embedded in generated offer QR codes | `http://localhost:5173` | Optional (default `http://localhost:5173`) |
+| `PASSPORT_ENCRYPTION_KEY` | Dedicated secret used to encrypt company Ed25519 private keys | `64_char_random_hex_string` | Recommended; falls back to a key derived from `JWT_SECRET` |
 
 ---
 
@@ -366,6 +376,7 @@ All variables are defined in `.env.example` and `server/.env.example` and loaded
 | `PATCH` | `/api/companies/hr/:userId/review` | `company_admin` | Approve/reject HR belonging to own company |
 | `GET` | `/api/companies/admin/queue` | `platform_admin` | List companies with status counts |
 | `PATCH` | `/api/companies/:companyId/review` | `platform_admin` | Approve/reject company with written reason |
+| `GET` | `/api/companies/:companyId/public-key` | Public | Retrieve the company's Ed25519 public key for browser verification |
 | `GET` | `/api/companies/:companyId/document` | `platform_admin`, owning `company_admin`, approved `hr` | Authorized download of verification document |
 
 ### 10.3 Offers, AI Verification & Duplicates (`/api/offers`)
@@ -388,7 +399,17 @@ All variables are defined in `.env.example` and `server/.env.example` and loaded
 | `GET` | `/api/public/verify/:offerId` | Public | Returns strictly `result`, `offerId`, `issuingCompany`, `verificationStatus`, `issueDate` |
 | `POST` | `/api/public/verify/:offerId/hash` | Public | Constant-time SHA-256 check against issued PDF hash |
 
-### 10.5 Consent, Notifications, Audit, Governance & Analytics
+### 10.5 Offer Passport (`/api/passports`)
+
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `GET` | `/api/passports/mine` | `candidate` | List owned official passports including salts/values for candidate-side disclosure |
+| `POST` | `/api/passports/presentations` | `candidate` | Create a short-lived, signed presentation for selected claim names |
+| `DELETE` | `/api/passports/presentations/:presentationId` | Owning `candidate` | Revoke a presentation |
+| `GET` | `/api/passports/presentations/:presentationId` | Public, rate-limited | Retrieve only the claims deliberately included in a live presentation |
+| `POST` | `/api/passports/presentations/:presentationId/verify` | Public, rate-limited | Record browser verification outcome and check expiry/revocation |
+
+### 10.6 Consent, Notifications, Audit, Governance & Analytics
 
 | Group | Endpoints |
 |---|---|
@@ -452,6 +473,13 @@ Every evaluation criterion is verified against concrete source code and automate
 - **NoSQL Injection & Input Validation:** Recursive `$` / `.` key stripping (`server/utils/sanitizer.js`) plus Zod schema validation and `validateObjectIdParam` on parameter routes.
 - **Private Document Storage:** All company docs, offer PDFs, and fraud evidence files are stored in `server/uploads/` with randomized `crypto.randomUUID()` filenames and served strictly via authorized controller checks—never via `express.static`.
 - **Privacy Guarantees:** Public `/verify/:offerId` never exposes candidate PII or compensation; Placement Coordinator analytics suppress groups `< 5` offers; duplicate warnings redact peer records (`redacted: true`, `reference: null`) for unauthorized viewers.
+- **Offer Passport Keys & Disclosure:** Company private signing keys are encrypted at rest; normal company/offer responses omit private keys, passport salts, and values. Only an authenticated candidate owning the offer can retrieve all passport claims and salts. Public presentation links are bearer links and expose only selected values/salts until revoked or expired.
+
+### Offer Passport Threat Model
+
+- **Protects against:** Editing a disclosed claim or commitment list after signing, substituting a different company public key, and accidental disclosure of unselected values/salts. The browser verifies the proof itself; the server does not decide whether the cryptographic proof is valid.
+- **Does not protect against:** A dishonest/compromised issuing company signing false offer data, compromise of the server or its encryption secret, a verifier forwarding a claim the candidate intentionally disclosed, or offline knowledge of revocation. A verifier needs network access for the current public key and expiry/revocation status; signed commitments alone can be checked locally, but revocation cannot.
+- **Operational limits:** Sharing a presentation link grants access to its disclosed claims until expiry/revocation. `PASSPORT_ENCRYPTION_KEY` should be a dedicated high-entropy secret in a managed secret store, separate from database backups; losing it makes stored signing keys unusable. The SHA-256 audit chain is tamper-evident, not an external immutable ledger.
 
 ---
 

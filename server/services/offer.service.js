@@ -10,6 +10,9 @@ const { generateOfficialOfferPdf } = require('./pdf.service');
 const { detectOfferDuplicates } = require('./duplicate.service');
 const { createNotification } = require('./notification.service');
 const { appendAuditLog } = require('./audit.service');
+const { buildAndStorePassport } = require('./passport.service');
+const { Company } = require('../models/Company');
+const { PassportPresentation } = require('../models/PassportPresentation');
 const AppError = require('../utils/AppError');
 
 async function generateUniqueOfferId() {
@@ -113,6 +116,8 @@ async function issueOfficialOffer(hrUser, company, payload) {
     document: docMeta,
     qrPayloadUrl,
   });
+
+  await buildAndStorePassport(offer, company);
 
   await createNotification({
     recipientId: candidateUser ? candidateUser._id : null,
@@ -335,7 +340,17 @@ async function updateOfferStatus(offerId, actorUser, { status, reason = '' }) {
     reason: reason.trim(),
     changedAt: new Date(),
   });
-  await offer.save();
+  if (offer.source === 'issued' && offer.companyId) {
+    const company = await Company.findById(offer.companyId);
+    if (!company) throw new AppError('Company signing key is unavailable for passport update', 409);
+    await buildAndStorePassport(offer, company);
+    await PassportPresentation.updateMany(
+      { offerId: offer.offerId, revokedAt: null },
+      { $set: { revokedAt: new Date() } }
+    );
+  } else {
+    await offer.save();
+  }
 
   // Notify counterparty
   if (actorUser.role === 'candidate' && offer.issuedBy) {
