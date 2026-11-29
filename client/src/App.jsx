@@ -20,6 +20,8 @@ import PrivacyConsentPage from './pages/candidate/PrivacyConsentPage';
 import CandidateAccessPage from './pages/hr/CandidateAccessPage';
 import NotificationsPage from './pages/NotificationsPage';
 import AuditTrailPage from './pages/AuditTrailPage';
+import ReportAndAppealsPage from './pages/ReportAndAppealsPage';
+import GovernanceQueuePage from './pages/platformAdmin/GovernanceQueuePage';
 import { getHomePathForRole } from './utils/roles';
 
 function DashboardIndexRedirect() {
@@ -208,10 +210,26 @@ export default function App() {
               }
             />
             <Route
+              path="admin/governance"
+              element={
+                <RoleRoute allowedRoles={['platform_admin']}>
+                  <GovernanceQueuePage />
+                </RoleRoute>
+              }
+            />
+            <Route
               path="admin/audit"
               element={
                 <RoleRoute allowedRoles={['platform_admin']}>
                   <AuditTrailPage />
+                </RoleRoute>
+              }
+            />
+            <Route
+              path="governance"
+              element={
+                <RoleRoute allowedRoles={['candidate', 'hr', 'company_admin']}>
+                  <ReportAndAppealsPage />
                 </RoleRoute>
               }
             />

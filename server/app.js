@@ -14,6 +14,7 @@ const publicRoutes = require('./routes/public.routes');
 const consentRoutes = require('./routes/consent.routes');
 const notificationRoutes = require('./routes/notification.routes');
 const auditRoutes = require('./routes/audit.routes');
+const governanceRoutes = require('./routes/governance.routes');
 
 const app = express();
 
@@ -46,6 +47,7 @@ app.use('/api/public', publicRoutes);
 app.use('/api/consent', consentRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/audit', auditRoutes);
+app.use('/api/governance', governanceRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
